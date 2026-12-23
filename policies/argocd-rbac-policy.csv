@@ -11,4 +11,19 @@
 #
 # Blank lines and comments are stripped before rendering.
 
+# Identity Center SAML apps cannot send group claims, so access is granted per
+# user email. Anyone who signs in but is not listed gets rbac_default_policy
+# (role:readonly in env.yaml). Add one line per person.
+
+# Cluster administrators
 g, kbrigthain@gmail.com, role:admin
+
+# Deployers: sync/override apps and view logs, no settings changes.
+p, role:deployer, applications, get, */*, allow
+p, role:deployer, applications, sync, */*, allow
+p, role:deployer, applications, action/*, */*, allow
+p, role:deployer, logs, get, */*, allow
+p, role:deployer, projects, get, *, allow
+# g, user@example.com, role:deployer
+
+# Read-only users need no line; they get the default policy.
