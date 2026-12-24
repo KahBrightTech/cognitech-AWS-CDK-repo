@@ -230,9 +230,10 @@ class EksAddons:
         if addon.pod_identity:
             role = self._addon_role(scope, name, addon, issuer_zone_id=zone_id)
             roles[addon.name] = role
-            associations = [eks.CfnAddon.PodIdentityAssociationProperty(
-                role_arn=role.role_arn, service_account=addon.spec.service_account
-            )]
+            if not addon.spec.standalone_association:
+                associations = [eks.CfnAddon.PodIdentityAssociationProperty(
+                    role_arn=role.role_arn, service_account=addon.spec.service_account
+                )]
         resource = eks.CfnAddon(
             scope,
             f"{construct_id(addon.name)}Addon",
@@ -244,6 +245,16 @@ class EksAddons:
             preserve_on_delete=addon.preserve_on_delete,
             pod_identity_associations=associations,
         )
+        if addon.pod_identity and addon.spec.standalone_association:
+            association = eks.CfnPodIdentityAssociation(
+                scope,
+                f"{construct_id(addon.name)}PodIdentity",
+                cluster_name=cluster.cluster_name,
+                namespace=addon.spec.namespace,
+                service_account=addon.spec.service_account,
+                role_arn=roles[addon.name].role_arn,
+            )
+            association.node.add_dependency(resource)
         prefix = construct_id(name)
         self._stack.output(
             f"{prefix}{construct_id(addon.name)}AddonArn", resource.attr_arn,

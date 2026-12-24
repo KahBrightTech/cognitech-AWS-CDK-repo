@@ -418,12 +418,15 @@ def test_cert_manager_route53_cluster_issuer(write_env, staging, email):
         },
     })
     _, template = _stacks(write_env, addons=yaml.safe_dump(raw))
-    template.has_resource_properties("AWS::EKS::Addon", {
-        "AddonName": "cert-manager",
-        "PodIdentityAssociations": [{
-            "RoleArn": Match.any_value(), "ServiceAccount": "cert-manager",
-        }],
+    template.has_resource_properties("AWS::EKS::PodIdentityAssociation", {
+        "Namespace": "cert-manager", "ServiceAccount": "cert-manager",
+        "RoleArn": Match.any_value(),
     })
+    cert_manager_addon = next(
+        resource for resource in template.find_resources("AWS::EKS::Addon").values()
+        if resource["Properties"]["AddonName"] == "cert-manager"
+    )
+    assert "PodIdentityAssociations" not in cert_manager_addon["Properties"]
     lookups = template.find_resources("Custom::DeployTimeLookup")
     zone_id, lookup = next(
         (key, resource) for key, resource in lookups.items()

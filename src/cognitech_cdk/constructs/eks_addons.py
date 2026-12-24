@@ -83,6 +83,8 @@ class AddonSpec:
     managed_policies: tuple[str, ...] = ()
     route53: str | None = None  # "external-dns" or "cert-manager"
     pod_identity_default: bool = False
+    # Community add-ons reject pod_identity_associations; use a standalone association instead.
+    standalone_association: bool = False
 
     @property
     def supports_pod_identity(self) -> bool:
@@ -102,7 +104,9 @@ NATIVE_ADDONS: Mapping[str, AddonSpec] = {
     "external-dns": AddonSpec(
         "external-dns", "external-dns", route53="external-dns", pod_identity_default=True
     ),
-    "cert-manager": AddonSpec("cert-manager", "cert-manager", route53="cert-manager"),
+    "cert-manager": AddonSpec(
+        "cert-manager", "cert-manager", route53="cert-manager", standalone_association=True
+    ),
     "amazon-cloudwatch-observability": AddonSpec(
         "amazon-cloudwatch", "cloudwatch-agent",
         ("CloudWatchAgentServerPolicy", "AWSXrayWriteOnlyAccess"), pod_identity_default=True,
