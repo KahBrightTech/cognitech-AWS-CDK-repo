@@ -191,7 +191,13 @@ def test_dev_system_nodes_core_addons_and_public_provider_networking(tmp_path):
     assert issuer["metadata"]["name"] == environment.name
     assert issuer["spec"]["acme"]["email"] == environment.common.tags["Owner"]
     assert issuer["spec"]["acme"]["solvers"][0]["selector"] == {"dnsZones": ["titancoretech.net"]}
-    assert addons["cert-manager"]["PodIdentityAssociations"][0]["ServiceAccount"] == "cert-manager"
+    assert "PodIdentityAssociations" not in addons["cert-manager"]
+    assert any(
+        resource["Type"] == "AWS::EKS::PodIdentityAssociation"
+        and resource["Properties"]["Namespace"] == "cert-manager"
+        and resource["Properties"]["ServiceAccount"] == "cert-manager"
+        for resource in all_resources
+    )
     assert {obj["kind"] for obj in manifests} >= {"NodePool", "EC2NodeClass"}
     node_class = next(obj for obj in manifests if obj["kind"] == "EC2NodeClass")
     node_pool = next(obj for obj in manifests if obj["kind"] == "NodePool")
