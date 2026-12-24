@@ -411,7 +411,7 @@ class EksAddons:
             charts["kubecost"] = self._chart(
                 self._scope_for("Apps"), "Kubecost", cluster, props.kubecost, "cost-analyzer",
                 "https://kubecost.github.io/cost-analyzer/",
-                self._kubecost_values(props.kubecost, f"{label}, kubecost"), ready,
+                self._kubecost_values(props.kubecost, f"{label}, kubecost", cluster), ready,
             )
         if props.awx_operator is not None and props.awx_operator.enabled:
             charts["awx-operator"] = self._chart(
@@ -767,11 +767,13 @@ class EksAddons:
             "service": service,
         }}
 
-    def _kubecost_values(self, props: HostedChartProps, label: str) -> dict[str, Any]:
+    def _kubecost_values(self, props: HostedChartProps, label: str, cluster: eks.ICluster) -> dict[str, Any]:
+        # The cost-analyzer chart refuses to render without a cluster id.
+        values: dict[str, Any] = {"global": {"clusterId": cluster.cluster_name}}
         if props.host is None:
-            return {}
+            return values
         ingress = self._ingress(props.host, props.ingress, label, health_path="/healthz")
-        return {"ingress": {
+        return values | {"ingress": {
             "enabled": True,
             "className": "alb",
             "annotations": ingress["annotations"],

@@ -258,7 +258,9 @@ def test_dev_enabled_applications_and_compute(write_env):
     assert awx["spec"]["ingress_type"] == "ingress"
     assert awx["spec"]["hostname"] == "awx.dev.titancoretech.net"
     assert yaml.safe_load(awx["spec"]["node_selector"]) == {"karpenter.sh/nodepool": "md-preproduction-dev-nodepool"}
-    kubecost_ingress = json.loads(_values(charts["kubecost"]))["ingress"]
+    kubecost_values = json.loads(_values(charts["kubecost"]))
+    assert "clusterId" in kubecost_values["global"]
+    kubecost_ingress = kubecost_values["ingress"]
     assert kubecost_ingress["enabled"] is True
     assert kubecost_ingress["className"] == "alb"
     assert kubecost_ingress["hosts"] == ["kubecost.dev.titancoretech.net"]
