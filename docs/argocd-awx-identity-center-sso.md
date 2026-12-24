@@ -1,0 +1,140 @@
+# ArgoCD and AWX sign-in with IAM Identity Center (md-preproduction dev)
+
+How ArgoCD and AWX on the dev EKS cluster are wired to AWS IAM Identity Center
+SAML applications, what lives where in this repo, and how to repeat the setup.
+
+- Account: `md-preproduction` (533267408704), region `us-east-1`
+- Identity Center lives in the management account (485147667400)
+- Hostnames: `argocd.dev.titancoretech.net`, `awx.dev.titancoretech.net`
+- Config entry point: `deployments/md-preprod/dev/env.yaml`
+
+## What is in the repo
+
+| File | Purpose |
+|---|---|
+| `deployments/md-preprod/dev/env.yaml` | `eks_addons`: ArgoCD `sso` block and `awx_operator` block |
+| `policies/argocd-identity-center-idp.yaml` | ArgoCD IdP `sso_url` and `sso_issuer` (loaded by `argocd.sso.idp_file`) |
+| `policies/argocd-identity-center-signing-cert.pem` | ArgoCD-mdpp signing certificate (public) |
+| `policies/argocd-rbac-policy.csv` | ArgoCD RBAC, one line per user email |
+| `policies/awx-values-md-preproduction-dev.yaml` | AWX operator values incl. SAML `extra_settings` and the Identity Center IdP entry |
+| `policies/karpenter/md-preproduction-dev-nodepool.yaml` | NodePool that AWX must target |
+
+`[[placeholders]]` are not rendered inside files loaded through `values` or
+`idp_file`, so those files use literal hostnames and the literal nodepool name.
+Inline keys under `argocd.sso` win over `idp_file`.
+
+Never commit the AWX SP private key (`awx-sp.key`).
+
+## Identity Center limits to know
+
+- Custom SAML 2.0 applications cannot be created through the API
+  (`aws sso-admin create-application` fails), so create them in the console.
+- Identity Center SAML cannot send group claims. ArgoCD access is therefore
+  granted per user email, with `rbac_default_policy: role:readonly` for others.
+
+## 1. Create the ArgoCD application
+
+IAM Identity Center console (management account) > Applications > Add
+application > Add custom SAML 2.0 application. Name it `ArgoCD-mdpp`.
+
+1. Download the IAM Identity Center SAML metadata: copy the sign-in URL and
+   issuer URL, and download the certificate (`.pem`).
+2. Application ACS URL: `https://argocd.dev.titancoretech.net/api/dex/callback`
+3. Application SAML audience: `https://argocd.dev.titancoretech.net/api/dex/callback`
+4. Attribute mappings:
+   - `Subject` = `${user:email}`, format `emailAddress`
+   - `email` = `${user:email}`, format `unspecified`
+5. Assign your users or groups to the application.
+6. Repo updates:
+   - Put the sign-in URL in `sso_url` and the issuer in `sso_issuer` in
+     `policies/argocd-identity-center-idp.yaml`.
+   - Replace `policies/argocd-identity-center-signing-cert.pem` with the
+     downloaded certificate.
+
+`env.yaml` references both through `idp_file` and `ca_pem_file`.
+
+### ArgoCD RBAC
+
+Edit `policies/argocd-rbac-policy.csv`. Each user needs the email Identity
+Center sends. Current state:
+
+```
+g, kbrigthain@gmail.com, role:admin
+```
+
+A `role:deployer` role exists (applications get/sync/action, logs get,
+projects get). Add users with `g, user@example.com, role:deployer`.
+
+## 2. Create the AWX application
+
+Create a second custom SAML 2.0 application named `AWX-mdpp`.
+
+1. Application ACS URL: `https://awx.dev.titancoretech.net/sso/complete/saml/`
+2. Application SAML audience: `https://awx.dev.titancoretech.net`
+3. Attribute mappings (match `attr_*` in the values file): `User.Email`,
+   `User.FirstName`, `User.LastName`; Subject = `${user:email}`.
+4. Assign users or groups.
+5. Copy the sign-in URL, issuer and certificate into the `idc` entry of
+   `SOCIAL_AUTH_SAML_ENABLED_IDPS` in
+   `policies/awx-values-md-preproduction-dev.yaml` (`entity_id`, `url`,
+   `x509cert`).
+
+AWX schedules onto the Karpenter NodePool named in the values file
+(`node_selector` and `postgres_selector`). It must equal the NodePool name in
+`policies/karpenter/md-preproduction-dev-nodepool.yaml`
+(`md-preproduction-dev-nodepool`). A wrong name leaves AWX pods Pending.
+
+## 3. AWX service-provider key pair (not in the repo)
+
+AWX needs its own key and certificate for SAML. Generate them outside the repo:
+
+```
+openssl req -new -x509 -days 3650 -nodes -newkey rsa:4096 \
+  -keyout awx-sp.key -out awx-sp.crt -subj "/CN=awx.dev.titancoretech.net"
+chmod 600 awx-sp.key
+```
+
+After AWX is running, paste both into AWX: Settings > Authentication > SAML
+(SAML Service Provider Public Certificate and Private Key). Also confirm the SP
+Entity ID is `https://awx.dev.titancoretech.net`.
+
+Notes:
+- The Identity Center certificate in the values file verifies login responses
+  (required). The SP key pair signs AWX's own requests (optional on the
+  Identity Center side).
+- Identity Center does not need `awx-sp.crt` to issue responses. Upload it to
+  the `AWX-mdpp` application only if login fails with a signature error.
+
+## 4. AWX admin access
+
+The first SAML login creates a normal user. Promote an admin with
+`awx-manage promote_admin <user>` or `awx-manage createsuperuser`, or add a
+`SOCIAL_AUTH_SAML_USER_FLAGS_BY_ATTR` setting. Team and org mapping is set in
+the AWX UI.
+
+## 5. Validate
+
+```
+python -m pytest tests/unit/test_eks_addons_stack.py -q
+```
+
+These tests render the ArgoCD and AWX Helm values and check the SAML wiring and
+the nodepool selector. After deploy, sign in to both hostnames through Identity
+Center.
+
+## 6. Clean-up checklist
+
+- Delete the duplicate or unused Identity Center apps ("ArgocCD", "ArgoCD Dev",
+  empty "Custom SAML 2.0 application") so only `ArgoCD-mdpp` and `AWX-mdpp` remain.
+- Add more users to `policies/argocd-rbac-policy.csv` as needed.
+- Certificates expire in 2031; update the files above before then.
+
+## What was found and changed during review
+
+- The AWX `node_selector` and `postgres_selector` pointed at NodePool `default`;
+  corrected to `md-preproduction-dev-nodepool`, and unit tests updated.
+- AWX had no SSO; the SAML `extra_settings` block was added.
+- ArgoCD RBAC had a single admin; a `role:deployer` role was added.
+- ArgoCD was pointed at the new `ArgoCD-mdpp` application and its certificate.
+- Identity Center values for both apps were moved into external files
+  (`idp_file` option added for ArgoCD).
