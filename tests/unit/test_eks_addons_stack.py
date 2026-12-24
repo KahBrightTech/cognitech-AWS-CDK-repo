@@ -219,7 +219,7 @@ def test_dev_system_and_optional_application_scheduling(write_env):
     awx = charts["awx-operator"]
     assert_system(awx["operator-controller"]["spec"]["template"]["spec"])
     for key in ("node_selector", "postgres_selector"):
-        assert yaml.safe_load(awx["AWX"]["spec"][key]) == {"karpenter.sh/nodepool": "default"}
+        assert yaml.safe_load(awx["AWX"]["spec"][key]) == {"karpenter.sh/nodepool": "md-preproduction-dev-nodepool"}
 
 
 def test_dev_enabled_applications_and_compute(write_env):
@@ -254,7 +254,7 @@ def test_dev_enabled_applications_and_compute(write_env):
     assert awx["enabled"] is True
     assert awx["spec"]["ingress_type"] == "ingress"
     assert awx["spec"]["hostname"] == "awx.dev.titancoretech.net"
-    assert yaml.safe_load(awx["spec"]["node_selector"]) == {"karpenter.sh/nodepool": "default"}
+    assert yaml.safe_load(awx["spec"]["node_selector"]) == {"karpenter.sh/nodepool": "md-preproduction-dev-nodepool"}
     kubecost_ingress = json.loads(_values(charts["kubecost"]))["ingress"]
     assert kubecost_ingress["enabled"] is True
     assert kubecost_ingress["className"] == "alb"
