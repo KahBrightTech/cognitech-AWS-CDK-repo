@@ -244,7 +244,10 @@ def test_dev_enabled_applications_and_compute(write_env):
     saml = connector["config"]
     assert saml["redirectURI"] == "https://argocd.dev.titancoretech.net/api/dex/callback"
     assert saml["entityIssuer"] == saml["redirectURI"]
-    assert saml["ssoURL"] == active["eks_addons"][0]["argocd"]["sso"]["sso_url"]
+    idp = yaml.safe_load(
+        (_repo_root() / active["eks_addons"][0]["argocd"]["sso"]["idp_file"]).read_text()
+    )
+    assert saml["ssoURL"] == idp["sso_url"]
     assert saml["ssoIssuer"] == saml["ssoURL"]
     assert saml["emailAttr"] == saml["usernameAttr"] == saml["groupsAttr"] == "email"
     assert base64.b64decode(saml["caData"]).decode() == (

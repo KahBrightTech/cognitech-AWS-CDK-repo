@@ -499,11 +499,18 @@ class ArgoCdSsoProps:
         if raw is None:
             return cls()
         data = schema.mapping(raw, label, {
-            "enabled", "sso_url", "sso_issuer", "ca_pem_file", "connector_name", "username_attr",
+            "enabled", "sso_url", "sso_issuer", "idp_file", "ca_pem_file", "connector_name", "username_attr",
             "email_attr", "groups_attr", "name_id_policy_format", "rbac_default_policy",
             "rbac_policies_file",
         })
         enabled = schema.boolean(data.get("enabled"), f"{label}: enabled")
+        # idp_file supplies sso_url/sso_issuer; values set inline win.
+        idp: dict[str, Any] = {}
+        if data.get("idp_file") is not None:
+            loaded = load_document(schema.required_string(data["idp_file"], f"{label}: idp_file"),
+                                   f"{label}: idp_file", base_dir=base_dir)
+            idp = schema.mapping(loaded, f"{label}: idp_file", {"sso_url", "sso_issuer"})
+        data = {**idp, **{key: value for key, value in data.items() if value is not None}}
         ca_data = None
         if data.get("ca_pem_file") is not None:
             pem = load_text(schema.required_string(data["ca_pem_file"], f"{label}: ca_pem_file"),

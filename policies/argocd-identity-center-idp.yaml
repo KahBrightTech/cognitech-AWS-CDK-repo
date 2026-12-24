@@ -1,0 +1,5 @@
+# IAM Identity Center SAML application ("ArgoCD-mdpp") endpoints.
+# Loaded through argocd.sso.idp_file in deployments/md-preprod/dev/env.yaml.
+# The signing certificate is in argocd-identity-center-signing-cert.pem.
+sso_url: https://portal.sso.us-east-1.amazonaws.com/saml/assertion/NDg1MTQ3NjY3NDAwX2lucy03MjIzZjlkZTA0ZGRlYzAz
+sso_issuer: https://portal.sso.us-east-1.amazonaws.com/saml/assertion/NDg1MTQ3NjY3NDAwX2lucy03MjIzZjlkZTA0ZGRlYzAz
