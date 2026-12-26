@@ -45,6 +45,13 @@ application > Add custom SAML 2.0 application. Name it `ArgoCD-mdpp`.
    - `Subject` = `${user:email}`, format `emailAddress`
    - `email` = `${user:email}`, format `unspecified`
 5. Assign your users or groups to the application.
+5a. Set the application start URL to `https://argocd.dev.titancoretech.net`
+   (application properties > Application start URL). Without it the
+   Identity Center tile starts an IdP-initiated login, which ArgoCD's Dex does
+   not support, and sign-in fails with `Bad Request: User session error`.
+   With the start URL, the tile opens ArgoCD, which starts the SP-initiated
+   flow itself. Custom SAML apps can't be managed by CDK, so this is a console
+   setting.
 6. Repo updates:
    - Put the sign-in URL in `sso_url` and the issuer in `sso_issuer` in
      `policies/argocd-identity-center-idp.yaml`.
