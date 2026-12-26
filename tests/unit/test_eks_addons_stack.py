@@ -199,7 +199,7 @@ def test_dev_system_and_optional_application_scheduling(write_env):
     assert secrets["tolerations"] == [{"operator": "Exists"}]
     assert secrets["secrets-store-csi-driver"]["linux"]["tolerations"] == [{"operator": "Exists"}]
     assert "nodeSelector" not in secrets
-    for name in ("karpenter", "aws-load-balancer-controller", "kubecost"):
+    for name in ("karpenter", "aws-load-balancer-controller"):
         assert_system(charts[name])
     assert_system(charts["argocd"]["global"])
     assert charts["argocd"]["redis-ha"]["enabled"] is False
@@ -208,14 +208,6 @@ def test_dev_system_and_optional_application_scheduling(write_env):
     assert_system(gateway["nginxGateway"])
     assert_system(gateway["nginx"]["pod"])
     assert_system(gateway["certGenerator"])
-    kubecost = charts["kubecost"]
-    for name in ("forecasting", "finopsagent", "grafana"):
-        assert_system(kubecost[name])
-    for name in ("server", "alertmanager"):
-        assert_system(kubecost["prometheus"][name])
-    for settings in (kubecost["networkCosts"], kubecost["prometheus"]["nodeExporter"]):
-        assert "nodeSelector" not in settings
-        assert settings["tolerations"] == [{"operator": "Exists"}]
     awx = charts["awx-operator"]
     assert_system(awx["operator-controller"]["spec"]["template"]["spec"])
     for key in ("node_selector", "postgres_selector"):
@@ -234,7 +226,7 @@ def test_dev_enabled_applications_and_compute(write_env):
     charts = _charts(template)
     assert set(charts) == {
         "karpenter", "aws-load-balancer-controller",
-        "argocd", "nginx-ingress-public", "kubecost", "awx-operator",
+        "argocd", "nginx-ingress-public", "awx-operator",
     }
     argocd = json.loads(_values(charts["argocd"]))
     assert argocd["global"]["domain"] == "argocd.dev.titancoretech.net"
@@ -258,19 +250,8 @@ def test_dev_enabled_applications_and_compute(write_env):
     assert awx["spec"]["ingress_type"] == "ingress"
     assert awx["spec"]["hostname"] == "awx.dev.titancoretech.net"
     assert yaml.safe_load(awx["spec"]["node_selector"]) == {"karpenter.sh/nodepool": "md-preproduction-dev-nodepool"}
-    kubecost_values = json.loads(_values(charts["kubecost"]))
-    assert "clusterId" in kubecost_values["global"]
-    assert "cluster_id" in kubecost_values["prometheus"]["server"]["global"]["external_labels"]
-    kubecost_ingress = kubecost_values["ingress"]
-    assert kubecost_ingress["enabled"] is True
-    assert kubecost_ingress["className"] == "alb"
-    assert kubecost_ingress["hosts"] == ["kubecost.dev.titancoretech.net"]
-    assert kubecost_ingress["annotations"]["alb.ingress.kubernetes.io/group.name"] == "dev-shared"
-    assert kubecost_ingress["annotations"]["alb.ingress.kubernetes.io/scheme"] == "internet-facing"
     awx_annotations = yaml.safe_load(awx["spec"]["ingress_annotations"])
-    assert awx_annotations["alb.ingress.kubernetes.io/group.name"] == (
-        kubecost_ingress["annotations"]["alb.ingress.kubernetes.io/group.name"]
-    )
+    assert awx_annotations["alb.ingress.kubernetes.io/group.name"] == "dev-shared"
     manifests = json.dumps(template.find_resources("Custom::AWSCDK-EKS-KubernetesResource"))
     assert "NodePool" in manifests
     assert "SecretProviderClass" not in manifests
