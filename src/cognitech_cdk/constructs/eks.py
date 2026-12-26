@@ -1174,7 +1174,7 @@ class EksCluster(Construct):
         key_pairs: Mapping[str, ec2.IKeyPair],
     ) -> ec2.CfnLaunchTemplate:
         label = f"EKS cluster '{self.props.name}', launch template '{template.name}'"
-        template_name = self.names(self.props.name, template.name, "lt")
+        template_name = self.names(self.props.name, template.name)
         group_ids = [group.security_group_id for group in _references(
             template.security_groups, security_groups, f"{label}: security_groups"
         )]
