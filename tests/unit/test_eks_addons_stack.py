@@ -260,6 +260,7 @@ def test_dev_enabled_applications_and_compute(write_env):
     assert yaml.safe_load(awx["spec"]["node_selector"]) == {"karpenter.sh/nodepool": "md-preproduction-dev-nodepool"}
     kubecost_values = json.loads(_values(charts["kubecost"]))
     assert "clusterId" in kubecost_values["global"]
+    assert "cluster_id" in kubecost_values["prometheus"]["server"]["global"]["external_labels"]
     kubecost_ingress = kubecost_values["ingress"]
     assert kubecost_ingress["enabled"] is True
     assert kubecost_ingress["className"] == "alb"

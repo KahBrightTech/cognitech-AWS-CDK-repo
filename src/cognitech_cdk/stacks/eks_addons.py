@@ -769,7 +769,10 @@ class EksAddons:
 
     def _kubecost_values(self, props: HostedChartProps, label: str, cluster: eks.ICluster) -> dict[str, Any]:
         # The cost-analyzer chart refuses to render without a cluster id.
-        values: dict[str, Any] = {"global": {"clusterId": cluster.cluster_name}}
+        values: dict[str, Any] = {
+            "global": {"clusterId": cluster.cluster_name},
+            "prometheus": {"server": {"global": {"external_labels": {"cluster_id": cluster.cluster_name}}}},
+        }
         if props.host is None:
             return values
         ingress = self._ingress(props.host, props.ingress, label, health_path="/healthz")
