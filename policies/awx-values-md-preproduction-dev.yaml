@@ -18,6 +18,10 @@ AWX:
       karpenter.sh/nodepool: md-preproduction-dev-nodepool
     postgres_selector: |
       karpenter.sh/nodepool: md-preproduction-dev-nodepool
+    # The sclorg Postgres image runs as uid 26 and the new EBS volume is root-owned, so
+    # initdb fails. The operator's init container chowns the data dir (fsGroup would be
+    # dropped: the operator applies postgres_security_context_settings per container).
+    postgres_data_volume_init: true
     # Identity Center SAML sign-in ("AWX-mdpp" custom SAML 2.0 app).
     # ACS URL: https://awx.dev.titancoretech.net/sso/complete/saml/
     # SAML audience: https://awx.dev.titancoretech.net

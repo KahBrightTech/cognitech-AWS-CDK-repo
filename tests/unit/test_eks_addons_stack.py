@@ -250,6 +250,7 @@ def test_dev_enabled_applications_and_compute(write_env):
     assert awx["spec"]["ingress_type"] == "ingress"
     assert awx["spec"]["hostname"] == "awx.dev.titancoretech.net"
     assert yaml.safe_load(awx["spec"]["node_selector"]) == {"karpenter.sh/nodepool": "md-preproduction-dev-nodepool"}
+    assert awx["spec"]["postgres_data_volume_init"] is True
     awx_annotations = yaml.safe_load(awx["spec"]["ingress_annotations"])
     assert awx_annotations["alb.ingress.kubernetes.io/group.name"] == "dev-shared"
     manifests = json.dumps(template.find_resources("Custom::AWSCDK-EKS-KubernetesResource"))
