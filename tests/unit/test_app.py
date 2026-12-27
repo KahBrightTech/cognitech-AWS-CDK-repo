@@ -328,6 +328,28 @@ def test_dev_eks_access_namespaces_and_healthpath_quota(tmp_path):
         "kind": "Group", "name": "cognitech-viewers",
         "apiGroup": "rbac.authorization.k8s.io",
     }]
+    nova_admin = next(
+        obj for obj in objects
+        if obj["kind"] == "Role" and obj["metadata"]["name"] == "nova-admin"
+    )
+    assert nova_admin["metadata"]["namespace"] == "nova"
+    assert nova_admin["rules"] == [{
+        "apiGroups": ["*"], "resources": ["*"], "verbs": ["*"],
+    }]
+    nova_admin_binding = next(
+        obj for obj in objects
+        if obj["kind"] == "RoleBinding" and obj["metadata"]["name"] == "nova-admin-binding"
+    )
+    assert nova_admin_binding["metadata"]["namespace"] == "nova"
+    assert nova_admin_binding["roleRef"] == {
+        "apiGroup": "rbac.authorization.k8s.io",
+        "kind": "Role",
+        "name": "nova-admin",
+    }
+    assert nova_admin_binding["subjects"] == [{
+        "kind": "Group", "name": "nova-team",
+        "apiGroup": "rbac.authorization.k8s.io",
+    }]
     namespaces = {
         obj["metadata"]["name"]: obj["metadata"]["labels"]
         for obj in objects if obj["kind"] == "Namespace"
