@@ -269,7 +269,7 @@ def test_dev_enabled_applications_and_compute(write_env):
     external = json.loads(_values(charts["external-secrets"]))
     assert external["serviceAccount"]["name"] == "external-secrets"
     assert "ClusterSecretStore" in manifests
-    assert "/awx/saml-sp" in manifests
+    assert "-awx-saml-sp" in manifests
     assert "secretsmanager:GetSecretValue" in json.dumps(template.to_json())
     assert _nested_order(stack)["Apps"] >= {"Karpenter", "Addons"}
 

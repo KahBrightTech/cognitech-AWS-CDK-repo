@@ -244,7 +244,7 @@ def test_exclude_eks_from_real_dev_assembly_preserves_foundations(tmp_path):
     eks = "md-preproduction-use1-dev-eks"
     assert omitted == [eks]
     assert set(selected) == built - {eks}
-    assert len(selected) == 6
+    assert len(selected) == 7
     assert list(tmp_path.glob("*.nested.template.json"))  # apps stay configured for later
     with pytest.raises(ValueError, match="crosses the exclusion boundary"):
         selection.select_stacks(manifest, "all", "network", "deploy")
