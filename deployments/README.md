@@ -12,26 +12,25 @@ Secret, and AWX does not finish starting until the secret has a value.
 2. Run the script from `deployments/scripts/` (`set-awx-saml-secret.sh` or `.ps1`) with credentials for the target account. The secret name is
    `<account_name>-<region_prefix>-<environment>-awx-saml-sp`.
 
-Linux / macOS / WSL:
+Run it with no arguments and answer the prompts. Each prompt shows a default in
+brackets; press Enter to accept it:
 
 ```
-./deployments/scripts/set-awx-saml-secret.sh -n <secret_name> -H <awx_host> -r <region> [-p <aws_profile>]
+./deployments/scripts/set-awx-saml-secret.sh      # Linux, macOS, WSL
+./deployments/scripts/set-awx-saml-secret.ps1     # PowerShell 7+
 ```
 
-PowerShell 7+:
+| Prompt | Default |
+|---|---|
+| AWS profile | `AWS_PROFILE`, else blank (default credentials) |
+| AWS region | `AWS_REGION`, else the profile's region, else `us-east-1` |
+| Secret name | the secret ending in `-awx-saml-sp` found in that region (you pick if several) |
+| AWX host | none; enter `awx_operator.host` from `env.yaml` (or set `AWX_HOST`) |
 
-```
-./deployments/scripts/set-awx-saml-secret.ps1 -Name <secret_name> -AwxHost <awx_host> -Region <region> [-Profile <aws_profile>]
-```
-
-Example for md-preproduction dev:
-
-```
-./deployments/scripts/set-awx-saml-secret.sh -n md-preproduction-use1-dev-awx-saml-sp -H awx.dev.titancoretech.net -r us-east-1 -p admin-mdpp
-```
-
-- `<awx_host>` is `awx_operator.host` from `env.yaml`, such as `awx.dev.titancoretech.net`.
-- The script refuses to overwrite a secret that already has a key; add `-f` / `-Force` to rotate it.
+Flags skip the matching prompt: `-p` profile, `-r` region, `-n` secret name, `-H` host,
+`-f` replace without asking (PowerShell: `-Profile -Region -Name -AwxHost -Force`).
+- The AWX host is `awx_operator.host` from `env.yaml`, such as `awx.dev.titancoretech.net`.
+- If the secret already has a key, the script asks before replacing it (`-f` / `-Force` skips the question).
 - It writes the public certificate to `<secret_name>.crt` in the current directory.
   Do not commit it; it is only needed if Identity Center asks for it.
 - After rotating, restart the AWX web and task pods once the Secret refreshes.

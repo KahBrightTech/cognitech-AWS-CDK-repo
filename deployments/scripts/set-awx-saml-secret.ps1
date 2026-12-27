@@ -1,24 +1,52 @@
 # Generates the AWX SAML service-provider cert/key and stores it as the value of the
 # Secrets Manager secret created by the `secrets` stack (deploy that stack first).
-# Usage: .\set-awx-saml-secret.ps1 -Name md-preproduction-use1-dev-awx-saml-sp -AwxHost awx.dev.example.com [-Region us-east-1] [-Profile p] [-Force]
-#   Name = <account_name>-<region_prefix>-<environment>-awx-saml-sp
+# Run with no arguments to be prompted (defaults in brackets; press Enter to accept),
+# or pass parameters to skip prompts:
+#   .\set-awx-saml-secret.ps1 [-Profile p] [-Region r] [-Name secret-name] [-AwxHost host] [-Force]
 param(
-  [Parameter(Mandatory)][string]$Name,
-  [Parameter(Mandatory)][string]$AwxHost,
-  [string]$Region = $(if ($env:AWS_REGION) { $env:AWS_REGION } else { 'us-east-1' }),
+  [string]$Name,
+  [string]$AwxHost = $env:AWX_HOST,
+  [string]$Region,
   [string]$Profile,
   [switch]$Force
 )
 $ErrorActionPreference = 'Stop'
-$awsArgs = @('--region', $Region)
-if ($Profile) { $awsArgs += @('--profile', $Profile) }
 $env:AWS_PAGER = ''
+
+function Ask($Prompt, $Default) {
+  $suffix = if ($Default) { " [$Default]" } else { '' }
+  $answer = Read-Host "$Prompt$suffix"
+  if ($answer) { $answer } else { $Default }
+}
+
+if (-not $PSBoundParameters.ContainsKey('Profile')) { $Profile = Ask 'AWS profile (blank = default credentials)' $env:AWS_PROFILE }
+if ($Profile) { $env:AWS_PROFILE = $Profile }
+
+if (-not $Region) {
+  $default = if ($env:AWS_REGION) { $env:AWS_REGION } else { (aws configure get region 2>$null) }
+  if (-not $default) { $default = 'us-east-1' }
+  $Region = Ask 'AWS region' $default
+}
+$awsArgs = @('--region', $Region)
+
+if (-not $Name) {
+  $found = @(aws secretsmanager list-secrets @awsArgs --query "SecretList[?ends_with(Name, '-awx-saml-sp')].Name" --output text) -split "\s+" | Where-Object { $_ }
+  if ($found.Count -eq 0) { throw "No secret ending in -awx-saml-sp in $Region. Deploy the secrets stack first." }
+  elseif ($found.Count -eq 1) { $Name = Ask 'Secret name' $found[0] }
+  else { Write-Host 'Secrets found:'; $found | ForEach-Object { Write-Host "  $_" }; $Name = Ask 'Secret name' '' }
+}
+if (-not $Name) { throw 'Secret name is required.' }
+
+if (-not $AwxHost) { $AwxHost = Ask 'AWX host (awx_operator.host in env.yaml, e.g. awx.dev.example.com)' '' }
+if (-not $AwxHost) { throw 'AWX host is required.' }
 
 aws secretsmanager describe-secret --secret-id $Name @awsArgs *> $null
 if ($LASTEXITCODE -ne 0) { throw "Secret $Name not found. Deploy the secrets stack first." }
 if (-not $Force) {
   $current = aws secretsmanager get-secret-value --secret-id $Name @awsArgs --query SecretString --output text 2>$null
-  if ($LASTEXITCODE -eq 0 -and $current -like '*"cert"*') { throw "Secret $Name already has a cert/key. Use -Force to replace it." }
+  if ($LASTEXITCODE -eq 0 -and $current -like '*"cert"*') {
+    if ((Ask 'Secret already has a cert/key. Replace it? (yes/no)' 'no') -ne 'yes') { Write-Host 'Left unchanged.'; exit 1 }
+  }
 }
 
 $rsa = [System.Security.Cryptography.RSA]::Create(4096)
