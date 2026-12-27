@@ -38,6 +38,16 @@ class SecurityStack(cdk.Stack):
             environment_name=environment.name,
         )
 
+        # The EKS nested stack imported this group before the NLB was removed.
+        # CloudFormation refuses to drop an export that is still imported, and the
+        # security stack deploys before the EKS stack, so keep it for one deploy.
+        # Remove this block after the EKS stack has deployed without the import.
+        if any(props.name == "nginx-nlb" for props in environment.security_groups):
+            self.export_value(
+                self.security_groups["nginx-nlb"].security_group_id,
+                name=f"{self.stack_name}:ExportsOutputFnGetAttSecurityGroupsNginxNlb74E15A9EGroupIdEEEDEC61",
+            )
+
         # One export per group, so a later stack can import an id without
         # having to be deployed from the same app.
         for props in environment.security_groups:
