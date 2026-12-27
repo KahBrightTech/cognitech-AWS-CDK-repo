@@ -13,14 +13,18 @@ rerun it after editing the vars file and only the changes are applied.
 
 ## Run it
 
-Requires `ansible`, and `kubectl` access to the cluster:
+Requires `python3` and `kubectl` access to the cluster. `run.sh` creates its own Ansible
+virtual environment in `~/.venvs/awx` on first run (override with `AWX_VENV`), so no
+`pip install` is needed. If it asks, run `sudo apt install -y python3-venv`.
 
 ```bash
-pip install ansible
 aws eks update-kubeconfig --name md-preproduction-use1-dev-main-cluster --region us-east-1 --profile admin-mdpp
 export GIT_TOKEN=<github token>     # only if a credential in the vars file uses it
 ./deployments/awx/run.sh            # add -h <host> or -v <vars file> to override
 ```
+
+On Windows, run `.\deployments\awx\run.ps1` (same options: `-AwxHost`, `-VarsFile`, `-Profile`,
+`-Region`, `-Namespace`). Ansible does not run natively on Windows, so it calls `run.sh` in WSL.
 
 `run.sh` signs in as the local `admin` user, whose password it reads from the
 `awx-admin-password` secret. This works while SAML sign-in is being fixed. To use a token

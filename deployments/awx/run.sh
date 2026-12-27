@@ -17,7 +17,14 @@ while getopts "h:v:p:r:n:" opt; do
   esac
 done
 
-command -v ansible-playbook >/dev/null || { echo "Install Ansible first: pip install ansible"; exit 1; }
+# Ansible lives in a private venv, so system Python (PEP 668) is left alone.
+VENV="${AWX_VENV:-$HOME/.venvs/awx}"
+if [ ! -x "$VENV/bin/ansible-playbook" ]; then
+  echo "Creating Ansible environment in $VENV ..."
+  python3 -m venv "$VENV" || { echo "python3 -m venv failed; run: sudo apt install -y python3-venv"; exit 1; }
+  "$VENV/bin/pip" install --quiet ansible
+fi
+export PATH="$VENV/bin:$PATH"
 ansible-galaxy collection install -r requirements.yml >/dev/null
 
 export CONTROLLER_HOST="https://$HOST"
