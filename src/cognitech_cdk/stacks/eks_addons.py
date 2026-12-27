@@ -414,11 +414,33 @@ class EksAddons:
                 self._kubecost_values(props.kubecost, f"{label}, kubecost", cluster), ready,
             )
         if props.awx_operator is not None and props.awx_operator.enabled:
-            charts["awx-operator"] = self._chart(
-                self._scope_for("Apps"), "AwxOperator", cluster, props.awx_operator, "awx-operator",
-                "https://ansible-community.github.io/awx-operator-helm/",
-                self._awx_values(props.awx_operator, f"{label}, awx_operator"), ready,
+            awx = props.awx_operator
+            instance = _merge(self._awx_values(awx, f"{label}, awx_operator"), dict(awx.values)).get("AWX")
+            operator_values = {key: value for key, value in dict(awx.values).items() if key != "AWX"}
+            operator_values["AWX"] = {"enabled": False}
+            operator = eks.HelmChart(
+                self._scope_for("Apps"), "AwxOperator", cluster=cluster,
+                chart="awx-operator", repository="https://ansible-community.github.io/awx-operator-helm/",
+                release=awx.release, namespace=awx.namespace, create_namespace=True,
+                version=awx.chart_version, values=operator_values, timeout=cdk.Duration.minutes(15),
             )
+            self._after(operator, ready)
+            charts["awx-operator"] = operator
+            if instance and instance.get("enabled", True):
+                # The AWX operator takes ownership of the instance's labels, which makes Helm's
+                # server-side apply fail on every upgrade, so the instance is applied separately.
+                spec = instance.get("spec", {})
+                manifest = eks.KubernetesManifest(
+                    self._scope_for("Apps"), "AwxInstance", cluster=cluster,
+                    manifest=[{
+                        "apiVersion": "awx.ansible.com/v1beta1", "kind": "AWX",
+                        "metadata": {"name": instance.get("name", "awx"), "namespace": awx.namespace},
+                        "spec": spec,
+                    }],
+                    overwrite=True,
+                )
+                manifest.node.add_dependency(operator)
+                ready.append(manifest)
 
         for helm in props.helm_charts:
             chart = eks.HelmChart(

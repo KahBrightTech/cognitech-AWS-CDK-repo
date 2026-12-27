@@ -210,8 +210,10 @@ def test_dev_system_and_optional_application_scheduling(write_env):
     assert_system(gateway["certGenerator"])
     awx = charts["awx-operator"]
     assert_system(awx["operator-controller"]["spec"]["template"]["spec"])
+    assert awx["AWX"] == {"enabled": False}
+    spec = _awx_instance(template)["spec"]
     for key in ("node_selector", "postgres_selector"):
-        assert yaml.safe_load(awx["AWX"]["spec"][key]) == {"karpenter.sh/nodepool": "md-preproduction-dev-nodepool"}
+        assert yaml.safe_load(spec[key]) == {"karpenter.sh/nodepool": "md-preproduction-dev-nodepool"}
 
 
 def test_dev_enabled_applications_and_compute(write_env):
@@ -245,13 +247,15 @@ def test_dev_enabled_applications_and_compute(write_env):
     assert base64.b64decode(saml["caData"]).decode() == (
         _repo_root() / "policies/argocd-identity-center-signing-cert.pem"
     ).read_text().strip()
-    awx = json.loads(_values(charts["awx-operator"]))["AWX"]
-    assert awx["enabled"] is True
-    assert awx["spec"]["ingress_type"] == "ingress"
-    assert awx["spec"]["hostname"] == "awx.dev.titancoretech.net"
-    assert yaml.safe_load(awx["spec"]["node_selector"]) == {"karpenter.sh/nodepool": "md-preproduction-dev-nodepool"}
-    assert awx["spec"]["postgres_data_volume_init"] is True
-    awx_annotations = yaml.safe_load(awx["spec"]["ingress_annotations"])
+    awx_resource = _awx_instance(template)
+    assert awx_resource["metadata"]["name"] == "awx" and awx_resource["metadata"]["namespace"] == "awx"
+    awx = awx_resource["spec"]
+    assert json.loads(_values(charts["awx-operator"]))["AWX"] == {"enabled": False}
+    assert awx["ingress_type"] == "ingress"
+    assert awx["hostname"] == "awx.dev.titancoretech.net"
+    assert yaml.safe_load(awx["node_selector"]) == {"karpenter.sh/nodepool": "md-preproduction-dev-nodepool"}
+    assert awx["postgres_data_volume_init"] is True
+    awx_annotations = yaml.safe_load(awx["ingress_annotations"])
     assert awx_annotations["alb.ingress.kubernetes.io/group.name"] == "dev-shared"
     manifests = json.dumps(template.find_resources("Custom::AWSCDK-EKS-KubernetesResource"))
     assert "NodePool" in manifests
@@ -527,6 +531,16 @@ def _values(chart):
     return "".join(part if isinstance(part, str) else "<token>" for part in values["Fn::Join"][1])
 
 
+def _awx_instance(template):
+    for resource in template.find_resources("Custom::AWSCDK-EKS-KubernetesResource").values():
+        manifest = resource["Properties"]["Manifest"]
+        if not isinstance(manifest, str):
+            manifest = "".join(part if isinstance(part, str) else "<token>" for part in manifest["Fn::Join"][1])
+        if "awx.ansible.com" in manifest:
+            return json.loads(manifest)[0]
+    raise AssertionError("no AWX instance manifest")
+
+
 @pytest.mark.parametrize("nested_compute", [False, True])
 def test_karpenter_queue_rules_policy_and_ordering(write_env, nested_compute):
     addons = yaml.safe_load(TYPED)
@@ -754,7 +768,7 @@ def test_nginx_gateway_kubecost_awx_and_storage_class(write_env):
                 if r["Properties"]["Release"] == "gateway-api-crds") in gateway["DependsOn"]
     assert "StrategicMerge" in _values(gateway)
     assert "ingress" not in _values(charts["kubecost"])
-    awx = _values(charts["awx-operator"])
+    awx = json.dumps(_awx_instance(template)["spec"])
     assert "awx.dev.example.com" in awx and "ingress_annotations" in awx
     manifests = json.dumps(template.find_resources("Custom::AWSCDK-EKS-KubernetesResource"))
     assert "is-default-class" in manifests and "ebs.csi.aws.com" in manifests
