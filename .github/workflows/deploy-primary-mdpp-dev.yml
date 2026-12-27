@@ -49,6 +49,7 @@ on:
           - md-preproduction-use1-dev-iam
           - md-preproduction-use1-dev-storage
           - md-preproduction-use1-dev-key-pairs
+          - md-preproduction-use1-dev-secrets
           - md-preproduction-use1-dev-certificates
           - md-preproduction-use1-dev-eks
         # END generated stack options
@@ -65,6 +66,7 @@ on:
           - md-preproduction-use1-dev-iam
           - md-preproduction-use1-dev-storage
           - md-preproduction-use1-dev-key-pairs
+          - md-preproduction-use1-dev-secrets
           - md-preproduction-use1-dev-certificates
           - md-preproduction-use1-dev-eks
         # END generated exclude options

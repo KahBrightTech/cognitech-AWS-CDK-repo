@@ -96,26 +96,26 @@ name leaves AWX pods Pending.
 
 ## 3. AWX service-provider key pair (once per account, not in the repo)
 
-AWX needs its own SAML key and certificate. `external_secrets` in `env.yaml`
-installs External Secrets and builds the `awx-saml-sp` Kubernetes Secret from the
-Secrets Manager secret `<account_name>/<environment>/awx/saml-sp`. Create that
-secret once per account, with a JSON body of `cert` and `key`. It can be done
-before or after the first deploy; AWX starts as soon as the secret exists.
+AWX needs its own SAML key and certificate. Two pieces create it:
+
+1. The `secrets` section of `env.yaml` makes the `secrets` stack create an empty
+   Secrets Manager secret named `<account_name>-<region_prefix>-<environment>-awx-saml-sp`
+   (`md-preproduction-use1-dev-awx-saml-sp` here). The stack never holds the key.
+2. After that stack is deployed, run the script in `deployments/scripts/` once per
+   account. It generates the cert and key and stores them in the secret (see
+   `deployments/README.md`):
 
 ```
-openssl req -new -x509 -days 3650 -nodes -newkey rsa:4096 \
-  -keyout awx-sp.key -out awx-sp.crt -subj "/CN=awx.<environment>.<domain>"
-python3 -c "import json;print(json.dumps({'cert':open('awx-sp.crt').read(),'key':open('awx-sp.key').read()}))" > sp.json
-aws secretsmanager create-secret --region <region> \
-  --name <account_name>/<environment>/awx/saml-sp --secret-string file://sp.json
-shred -u awx-sp.key sp.json   # keep awx-sp.crt if you upload it to Identity Center
+./deployments/scripts/set-awx-saml-secret.sh -n <secret_name> -H <awx_host> -r <region> [-p <profile>]
+./deployments/scripts/set-awx-saml-secret.ps1 -Name <secret_name> -AwxHost <awx_host> -Region <region> [-Profile <profile>]
 ```
 
-Rotate by running `put-secret-value` with a new JSON body; the Kubernetes Secret
-refreshes within an hour, then restart the AWX web and task pods.
-If a deploy and cluster already hold a hand-made `awx-saml-sp` Secret, delete it
-before the first sync so External Secrets can own it.
-
+`external_secrets` then installs External Secrets and builds the `awx-saml-sp`
+Kubernetes Secret from it; AWX starts as soon as the secret has a value.
+Rotate by running the script with `-f` / `-Force`; the Kubernetes Secret refreshes
+within an hour, then restart the AWX web and task pods.
+If the cluster already holds a hand-made `awx-saml-sp` Secret, delete it before
+the first sync so External Secrets can own it.
 Notes:
 - The Identity Center certificate in the values file verifies login responses
   (required). The SP key pair signs AWX's own requests (optional on the
