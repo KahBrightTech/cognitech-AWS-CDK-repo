@@ -228,7 +228,7 @@ def test_dev_enabled_applications_and_compute(write_env):
     charts = _charts(template)
     assert set(charts) == {
         "karpenter", "aws-load-balancer-controller",
-        "argocd", "awx-operator",
+        "argocd", "awx-operator", "external-secrets",
     }
     argocd = json.loads(_values(charts["argocd"]))
     assert argocd["global"]["domain"] == "argocd.dev.titancoretech.net"
@@ -260,11 +260,17 @@ def test_dev_enabled_applications_and_compute(write_env):
     assert settings["SOCIAL_AUTH_SAML_ORG_INFO"]["en-US"]["url"] == "https://awx.dev.titancoretech.net"
     assert settings["SOCIAL_AUTH_SAML_ENABLED_IDPS"]["idc"]["entity_id"].startswith("https://portal.sso.")
     assert settings["SOCIAL_AUTH_SAML_TECHNICAL_CONTACT"]["emailAddress"] == "someone@example.com"
+    assert awx["extra_settings_files"] == {"secrets": [{"name": "awx-saml-sp", "key": "saml_sp.py"}]}
     awx_annotations = yaml.safe_load(awx["ingress_annotations"])
     assert awx_annotations["alb.ingress.kubernetes.io/group.name"] == "dev-shared"
     manifests = json.dumps(template.find_resources("Custom::AWSCDK-EKS-KubernetesResource"))
     assert "NodePool" in manifests
     assert "SecretProviderClass" not in manifests
+    external = json.loads(_values(charts["external-secrets"]))
+    assert external["serviceAccount"]["name"] == "external-secrets"
+    assert "ClusterSecretStore" in manifests
+    assert "/awx/saml-sp" in manifests
+    assert "secretsmanager:GetSecretValue" in json.dumps(template.to_json())
     assert _nested_order(stack)["Apps"] >= {"Karpenter", "Addons"}
 
 

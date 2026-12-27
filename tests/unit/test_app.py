@@ -143,7 +143,7 @@ def test_dev_system_nodes_core_addons_and_public_provider_networking(tmp_path):
     ]
     assert {chart["Chart"] for chart in charts} == {
         "aws-load-balancer-controller",
-        "karpenter", "argo-cd", "awx-operator",
+        "karpenter", "argo-cd", "awx-operator", "external-secrets",
     }
     security_name = environment.common.name(environment.name, "security")
     security = json.loads((tmp_path / f"{security_name}.template.json").read_text())

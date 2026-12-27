@@ -94,19 +94,27 @@ AWX schedules onto the Karpenter NodePool
 name in `policies/karpenter/` (`md-preproduction-dev-nodepool` here). A wrong
 name leaves AWX pods Pending.
 
-## 3. AWX service-provider key pair (not in the repo)
+## 3. AWX service-provider key pair (once per account, not in the repo)
 
-AWX needs its own key and certificate for SAML. Generate them outside the repo:
+AWX needs its own SAML key and certificate. `external_secrets` in `env.yaml`
+installs External Secrets and builds the `awx-saml-sp` Kubernetes Secret from the
+Secrets Manager secret `<account_name>/<environment>/awx/saml-sp`. Create that
+secret once per account, with a JSON body of `cert` and `key`. It can be done
+before or after the first deploy; AWX starts as soon as the secret exists.
 
 ```
 openssl req -new -x509 -days 3650 -nodes -newkey rsa:4096 \
-  -keyout awx-sp.key -out awx-sp.crt -subj "/CN=awx.dev.titancoretech.net"
-chmod 600 awx-sp.key
+  -keyout awx-sp.key -out awx-sp.crt -subj "/CN=awx.<environment>.<domain>"
+python3 -c "import json;print(json.dumps({'cert':open('awx-sp.crt').read(),'key':open('awx-sp.key').read()}))" > sp.json
+aws secretsmanager create-secret --region <region> \
+  --name <account_name>/<environment>/awx/saml-sp --secret-string file://sp.json
+shred -u awx-sp.key sp.json   # keep awx-sp.crt if you upload it to Identity Center
 ```
 
-After AWX is running, paste both into AWX: Settings > Authentication > SAML
-(SAML Service Provider Public Certificate and Private Key). Also confirm the SP
-Entity ID is `https://awx.dev.titancoretech.net`.
+Rotate by running `put-secret-value` with a new JSON body; the Kubernetes Secret
+refreshes within an hour, then restart the AWX web and task pods.
+If a deploy and cluster already hold a hand-made `awx-saml-sp` Secret, delete it
+before the first sync so External Secrets can own it.
 
 Notes:
 - The Identity Center certificate in the values file verifies login responses

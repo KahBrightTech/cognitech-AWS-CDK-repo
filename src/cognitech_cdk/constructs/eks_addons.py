@@ -456,6 +456,60 @@ class SecretsStoreCsiProps(ChartProps):
 
 
 @dataclass(frozen=True)
+class ExternalSecretProps:
+    """A Kubernetes Secret synced from one AWS Secrets Manager secret holding a JSON object."""
+
+    name: str
+    namespace: str
+    secret_id: str
+    template: Mapping[str, str]
+
+    @classmethod
+    def from_dict(cls, raw: Any, label: str) -> ExternalSecretProps:
+        data = schema.mapping(
+            raw, label, {"name", "namespace", "secret_id", "template"},
+            required=("name", "namespace", "secret_id", "template"),
+        )
+        template = schema.string_map(data["template"], f"{label}: template")
+        if not template:
+            raise ValueError(f"{label}: template must define at least one key.")
+        return cls(
+            name=_k8s_name(data["name"], f"{label}: name"),
+            namespace=_k8s_name(data["namespace"], f"{label}: namespace"),
+            secret_id=schema.required_string(data["secret_id"], f"{label}: secret_id"),
+            template=template,
+        )
+
+
+@dataclass(frozen=True)
+class ExternalSecretsProps(ChartProps):
+    """External Secrets Operator with a Pod Identity role limited to the listed secrets."""
+
+    service_account: str = "external-secrets"
+    store_name: str = "aws-secrets-manager"
+    secrets: tuple[ExternalSecretProps, ...] = ()
+
+    @classmethod
+    def from_dict(cls, raw: Any, cluster: str, *, base_dir: Path | None) -> ExternalSecretsProps | None:
+        if raw is None:
+            return None
+        label = f"EKS add-ons '{cluster}', external_secrets"
+        data = schema.mapping(raw, label, {*cls.KEYS, "store_name", "secrets"})
+        return cls(
+            **ChartProps.parse(
+                data, label, version="2.15.0", namespace="external-secrets",
+                release="external-secrets", base_dir=base_dir,
+            ),
+            store_name=_k8s_name(data.get("store_name"), f"{label}: store_name", "aws-secrets-manager"),
+            secrets=schema.items(
+                data.get("secrets"), f"{label}: secrets",
+                lambda item: ExternalSecretProps.from_dict(item, f"{label}: secrets"),
+                key=lambda item: f"{item.namespace}/{item.name}",
+            ),
+        )
+
+
+@dataclass(frozen=True)
 class SecretProviderClassProps:
     name: str
     namespace: str
@@ -774,6 +828,7 @@ class HostedChartProps(ChartProps):
     ingress: LoadBalancerProps = LoadBalancerProps()
     create_instance: bool = False
     saml_idp: Mapping[str, Any] | None = None
+    saml_sp_secret: str | None = None
 
     @classmethod
     def from_dict(
@@ -783,7 +838,9 @@ class HostedChartProps(ChartProps):
         if raw is None:
             return None
         label = f"EKS add-ons '{cluster}', {key}"
-        keys = {*cls.KEYS, "host", "ingress"} | ({"create_instance", "saml_idp_file"} if instance else set())
+        keys = {*cls.KEYS, "host", "ingress"} | (
+            {"create_instance", "saml_idp_file", "saml_sp_secret"} if instance else set()
+        )
         data = schema.mapping(raw, label, keys)
         host = _host(data["host"], f"{label}: host") if data.get("host") is not None else None
         if data.get("ingress") is not None and host is None:
@@ -803,6 +860,10 @@ class HostedChartProps(ChartProps):
             ingress=LoadBalancerProps.from_dict(data.get("ingress"), f"{label}: ingress", defaults),
             create_instance=create,
             saml_idp=saml_idp,
+            saml_sp_secret=(
+                schema.name(data["saml_sp_secret"], f"{label}: saml_sp_secret")
+                if data.get("saml_sp_secret") is not None else None
+            ),
         )
 
 
@@ -874,6 +935,7 @@ class ClusterAddonsProps:
     awx_operator: HostedChartProps | None = None
     secrets_store_csi: SecretsStoreCsiProps | None = None
     secret_provider_classes: tuple[SecretProviderClassProps, ...] = ()
+    external_secrets: ExternalSecretsProps | None = None
 
     def __bool__(self) -> bool:
         return bool(
@@ -885,7 +947,7 @@ class ClusterAddonsProps:
     def charts(self) -> tuple[ChartProps, ...]:
         """Enabled typed Helm add-ons."""
         candidates = (self.karpenter, self.argocd, *self.nginx_ingress, self.gateway_api,
-                      self.kubecost, self.awx_operator, self.secrets_store_csi)
+                      self.kubecost, self.awx_operator, self.secrets_store_csi, self.external_secrets)
         return tuple(item for item in candidates if item is not None and item.enabled)
 
     @property
@@ -894,6 +956,7 @@ class ClusterAddonsProps:
             self.load_balancer_controller.enabled
             or any(addon.pod_identity for addon in self.addons)
             or bool(self.karpenter and self.karpenter.enabled)
+            or bool(self.external_secrets and self.external_secrets.enabled)
             or any(
                 item.parameters.get("usePodIdentity", "false").lower() == "true"
                 for item in self.secret_provider_classes
@@ -914,7 +977,7 @@ class ClusterAddonsProps:
         data = schema.mapping(raw, "eks_addons entry", {
             "cluster", "addons", "aws_load_balancer_controller", "helm_charts", "load_balancer_defaults",
             "storage_class", "karpenter", "argocd", "nginx_ingress", "gateway_api", "kubecost", "awx_operator",
-            "secrets_store_csi", "secret_provider_classes",
+            "secrets_store_csi", "secret_provider_classes", "external_secrets",
         }, required=("cluster",))
         cluster = schema.name(data["cluster"], "eks_addons cluster")
         defaults = schema.mapping(
@@ -941,6 +1004,7 @@ class ClusterAddonsProps:
                 lambda item: SecretProviderClassProps.from_dict(item, cluster),
                 key=lambda item: f"{item.namespace}/{item.name}",
             ),
+            external_secrets=ExternalSecretsProps.from_dict(data.get("external_secrets"), cluster, base_dir=base_dir),
             karpenter=KarpenterProps.from_dict(data.get("karpenter"), cluster, base_dir=base_dir),
             argocd=ArgoCdProps.from_dict(data.get("argocd"), cluster, defaults, base_dir=base_dir),
             nginx_ingress=schema.items(

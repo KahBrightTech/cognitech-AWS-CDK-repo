@@ -36,6 +36,7 @@ from cognitech_cdk.constructs.eks_addons import (
     ClusterAddonsProps,
     GatewayApiProps,
     HostedChartProps,
+    ExternalSecretsProps,
     KarpenterProps,
     LoadBalancerProps,
     NativeAddonProps,
@@ -474,6 +475,9 @@ class EksAddons:
                         self._stack.config.common.account_name,
                         self._stack.config.common.tags["Owner"],
                     )
+                if awx.saml_sp_secret:
+                    # Secret holds SOCIAL_AUTH_SAML_SP_PUBLIC_CERT/PRIVATE_KEY; it is created outside the repo.
+                    spec["extra_settings_files"] = {"secrets": [{"name": awx.saml_sp_secret, "key": "saml_sp.py"}]}
                 manifest = eks.KubernetesManifest(
                     self._scope_for("Apps"), "AwxInstance", cluster=cluster,
                     manifest=[{
@@ -485,6 +489,12 @@ class EksAddons:
                 )
                 manifest.node.add_dependency(operator)
                 ready.append(manifest)
+
+        eso = props.external_secrets
+        if eso is not None and eso.enabled:
+            charts["external-secrets"] = self._external_secrets(
+                self._scope_for("Apps"), name, eso, cluster, agent, roles, ready, charts,
+            )
 
         for helm in props.helm_charts:
             chart = eks.HelmChart(
@@ -532,6 +542,74 @@ class EksAddons:
         )
         self._after(resource, dependencies)
         return resource
+
+    # --- External Secrets Operator -------------------------------------------
+
+    def _external_secrets(
+        self, scope: Construct, name: str, props: ExternalSecretsProps, cluster: eks.ICluster,
+        agent: eks.CfnAddon | None, roles: dict[str, iam.IRole], ready: list[IDependable],
+        charts: dict[str, eks.HelmChart],
+    ) -> eks.HelmChart:
+        role = self._pod_role(
+            scope, "ExternalSecretsRole", f"EKS Pod Identity for External Secrets on {name}",
+        )
+        if props.secrets:
+            role.add_to_policy(iam.PolicyStatement(
+                actions=["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"],
+                resources=[
+                    f"arn:{cdk.Aws.PARTITION}:secretsmanager:{self._stack.region}:{self._stack.account}"
+                    f":secret:{item.secret_id}-*"
+                    for item in props.secrets
+                ],
+            ))
+        roles["external-secrets"] = role
+        association = eks.CfnPodIdentityAssociation(
+            scope, "ExternalSecretsPodIdentity",
+            cluster_name=cluster.cluster_name,
+            namespace=props.namespace,
+            service_account=props.service_account,
+            role_arn=role.role_arn,
+        )
+        if agent is not None:
+            association.node.add_dependency(agent)
+        chart = self._chart(
+            scope, "ExternalSecrets", cluster, props, "external-secrets",
+            "https://charts.external-secrets.io",
+            {"serviceAccount": {"create": True, "name": props.service_account}}, ready, wait=True,
+        )
+        chart.node.add_dependency(association)
+        manifests: list[dict[str, Any]] = [{
+            "apiVersion": "external-secrets.io/v1",
+            "kind": "ClusterSecretStore",
+            "metadata": {"name": props.store_name},
+            "spec": {"provider": {"aws": {"service": "SecretsManager", "region": self._stack.region}}},
+        }]
+        for item in props.secrets:
+            manifests.append({
+                "apiVersion": "external-secrets.io/v1",
+                "kind": "ExternalSecret",
+                "metadata": {"name": item.name, "namespace": item.namespace},
+                "spec": {
+                    "refreshInterval": "1h",
+                    "secretStoreRef": {"name": props.store_name, "kind": "ClusterSecretStore"},
+                    "target": {
+                        "name": item.name,
+                        "creationPolicy": "Owner",
+                        "template": {"engineVersion": "v2", "data": dict(item.template)},
+                    },
+                    "dataFrom": [{"extract": {"key": item.secret_id}}],
+                },
+            })
+        synced = eks.KubernetesManifest(
+            scope, "ExternalSecretsResources", cluster=cluster, manifest=manifests, overwrite=True,
+        )
+        synced.node.add_dependency(chart)
+        # Target namespaces such as awx are created by their own charts.
+        for key in ("awx-operator", "argocd"):
+            if key in charts:
+                synced.node.add_dependency(charts[key])
+        self._after(synced, self._namespace_dependencies)
+        return chart
 
     # --- AWS Load Balancer Controller ----------------------------------------
 
