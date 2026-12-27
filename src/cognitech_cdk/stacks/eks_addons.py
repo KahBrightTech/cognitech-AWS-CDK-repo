@@ -56,23 +56,32 @@ INTERRUPTION_EVENTS = (
 )
 
 
-def _awx_saml_settings(settings: Any, host: str) -> list[Any]:
-    """Derive the host-specific SAML settings so the values file stays environment-neutral.
+def _awx_saml_settings(
+    settings: Any, host: str, idp: Mapping[str, Any] | None, name: str, email: str,
+) -> list[Any]:
+    """Build the SAML settings that depend on the environment.
 
     The operator writes scalar values verbatim into a Python settings file, so strings are
     quoted. Settings given in the values file win.
     """
     url = f"https://{host}"
     items = list(settings or [])
-    present = {item.get("setting"): item for item in items if isinstance(item, dict)}
-    if "SOCIAL_AUTH_SAML_SP_ENTITY_ID" not in present:
-        items.append({"setting": "SOCIAL_AUTH_SAML_SP_ENTITY_ID", "value": repr(url)})
-    org = present.get("SOCIAL_AUTH_SAML_ORG_INFO")
-    if org is not None and isinstance(org.get("value"), dict):
-        org["value"] = {
-            lang: {"url": url, **info} if isinstance(info, dict) else info
-            for lang, info in org["value"].items()
-        }
+    present = {item.get("setting") for item in items if isinstance(item, dict)}
+    contact = {"givenName": "Platform", "emailAddress": email}
+    derived = {
+        "SOCIAL_AUTH_SAML_SP_ENTITY_ID": repr(url),
+        "SOCIAL_AUTH_SAML_ORG_INFO": {"en-US": {"name": name, "displayname": name, "url": url}},
+        "SOCIAL_AUTH_SAML_TECHNICAL_CONTACT": contact,
+        "SOCIAL_AUTH_SAML_SUPPORT_CONTACT": contact,
+    }
+    if idp is not None:
+        derived["SOCIAL_AUTH_SAML_ENABLED_IDPS"] = {"idc": {
+            "entity_id": idp["entity_id"], "url": idp["url"], "x509cert": idp["x509cert"],
+            "attr_user_permanent_id": "name_id", "attr_email": "User.Email",
+            "attr_first_name": "User.FirstName", "attr_last_name": "User.LastName",
+            "attr_username": "User.Email",
+        }}
+    items.extend({"setting": key, "value": value} for key, value in derived.items() if key not in present)
     return items
 
 
@@ -435,8 +444,17 @@ class EksAddons:
             )
         if props.awx_operator is not None and props.awx_operator.enabled:
             awx = props.awx_operator
-            instance = _merge(self._awx_values(awx, f"{label}, awx_operator"), dict(awx.values)).get("AWX")
-            operator_values = {key: value for key, value in dict(awx.values).items() if key != "AWX"}
+            # Values files are not rendered by the config loader, so placeholders resolve here.
+            awx_values = render(dict(awx.values), {
+                "account_id": self._stack.account,
+                "account_name": self._stack.config.common.account_name,
+                "region": self._stack.region,
+                "region_prefix": self._stack.config.common.region_prefix,
+                "environment": self._stack.config.name,
+                **({"domain_name": self._stack.config.common.domain_name} if self._stack.config.common.domain_name else {}),
+            }, f"{label}, awx_operator: values")
+            instance = _merge(self._awx_values(awx, f"{label}, awx_operator"), awx_values).get("AWX")
+            operator_values = {key: value for key, value in awx_values.items() if key != "AWX"}
             operator_values["AWX"] = {"enabled": False}
             operator = eks.HelmChart(
                 self._scope_for("Apps"), "AwxOperator", cluster=cluster,
@@ -451,7 +469,11 @@ class EksAddons:
                 # server-side apply fail on every upgrade, so the instance is applied separately.
                 spec = dict(instance.get("spec", {}))
                 if awx.host is not None:
-                    spec["extra_settings"] = _awx_saml_settings(spec.get("extra_settings", []), awx.host)
+                    spec["extra_settings"] = _awx_saml_settings(
+                        spec.get("extra_settings", []), awx.host, awx.saml_idp,
+                        self._stack.config.common.account_name,
+                        self._stack.config.common.tags["Owner"],
+                    )
                 manifest = eks.KubernetesManifest(
                     self._scope_for("Apps"), "AwxInstance", cluster=cluster,
                     manifest=[{

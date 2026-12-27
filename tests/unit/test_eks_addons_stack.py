@@ -213,7 +213,7 @@ def test_dev_system_and_optional_application_scheduling(write_env):
     assert awx["AWX"] == {"enabled": False}
     spec = _awx_instance(template)["spec"]
     for key in ("node_selector", "postgres_selector"):
-        assert yaml.safe_load(spec[key]) == {"karpenter.sh/nodepool": "md-preproduction-dev-nodepool"}
+        assert yaml.safe_load(spec[key]) == {"karpenter.sh/nodepool": "int-production-test-nodepool"}
 
 
 def test_dev_enabled_applications_and_compute(write_env):
@@ -253,11 +253,13 @@ def test_dev_enabled_applications_and_compute(write_env):
     assert json.loads(_values(charts["awx-operator"]))["AWX"] == {"enabled": False}
     assert awx["ingress_type"] == "ingress"
     assert awx["hostname"] == "awx.dev.titancoretech.net"
-    assert yaml.safe_load(awx["node_selector"]) == {"karpenter.sh/nodepool": "md-preproduction-dev-nodepool"}
+    assert yaml.safe_load(awx["node_selector"]) == {"karpenter.sh/nodepool": "int-production-test-nodepool"}
     assert awx["postgres_data_volume_init"] is True
     settings = {item["setting"]: item["value"] for item in awx["extra_settings"]}
     assert settings["SOCIAL_AUTH_SAML_SP_ENTITY_ID"] == "'https://awx.dev.titancoretech.net'"
     assert settings["SOCIAL_AUTH_SAML_ORG_INFO"]["en-US"]["url"] == "https://awx.dev.titancoretech.net"
+    assert settings["SOCIAL_AUTH_SAML_ENABLED_IDPS"]["idc"]["entity_id"].startswith("https://portal.sso.")
+    assert settings["SOCIAL_AUTH_SAML_TECHNICAL_CONTACT"]["emailAddress"] == "someone@example.com"
     awx_annotations = yaml.safe_load(awx["ingress_annotations"])
     assert awx_annotations["alb.ingress.kubernetes.io/group.name"] == "dev-shared"
     manifests = json.dumps(template.find_resources("Custom::AWSCDK-EKS-KubernetesResource"))

@@ -16,7 +16,8 @@ SAML applications, what lives where in this repo, and how to repeat the setup.
 | `policies/argocd-identity-center-idp.yaml` | ArgoCD IdP `sso_url` and `sso_issuer` (loaded by `argocd.sso.idp_file`) |
 | `policies/argocd-identity-center-signing-cert.pem` | ArgoCD-mdpp signing certificate (public) |
 | `policies/argocd-rbac-policy.csv` | ArgoCD RBAC, one line per user email |
-| `policies/awx-values-md-preproduction-dev.yaml` | AWX operator values incl. SAML `extra_settings` and the Identity Center IdP entry |
+| `policies/awx-values.yaml` | Environment-neutral AWX operator values |
+| `policies/awx-identity-center-idp.yaml` | Identity Center IdP entry for AWX SAML |
 | `policies/karpenter/md-preproduction-dev-nodepool.yaml` | NodePool that AWX must target |
 
 `[[placeholders]]` are not rendered inside files loaded through `values` or
@@ -81,15 +82,17 @@ Create a second custom SAML 2.0 application named `AWX-mdpp`.
 3. Attribute mappings (match `attr_*` in the values file): `User.Email`,
    `User.FirstName`, `User.LastName`; Subject = `${user:email}`.
 4. Assign users or groups.
-5. Copy the sign-in URL, issuer and certificate into the `idc` entry of
-   `SOCIAL_AUTH_SAML_ENABLED_IDPS` in
-   `policies/awx-values-md-preproduction-dev.yaml` (`entity_id`, `url`,
-   `x509cert`).
+5. Copy the sign-in URL, issuer and certificate into
+   `policies/awx-identity-center-idp.yaml` (`entity_id`, `url`, `x509cert`),
+   referenced by `awx_operator.saml_idp_file`. The SP entity ID, org info and
+   contacts are derived from `awx_operator.host`, the account name and the
+   `Owner` tag, so nothing else is hardcoded.
 
-AWX schedules onto the Karpenter NodePool named in the values file
-(`node_selector` and `postgres_selector`). It must equal the NodePool name in
-`policies/karpenter/md-preproduction-dev-nodepool.yaml`
-(`md-preproduction-dev-nodepool`). A wrong name leaves AWX pods Pending.
+AWX schedules onto the Karpenter NodePool
+`<account_name>-<environment>-nodepool` (`node_selector` and
+`postgres_selector` in `policies/awx-values.yaml`). It must equal the NodePool
+name in `policies/karpenter/` (`md-preproduction-dev-nodepool` here). A wrong
+name leaves AWX pods Pending.
 
 ## 3. AWX service-provider key pair (not in the repo)
 

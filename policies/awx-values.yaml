@@ -1,0 +1,28 @@
+# Environment-neutral Helm values for the AWX operator chart.
+# Loaded through awx_operator.values in deployments/<account>/<env>/env.yaml.
+# [[placeholders]] (account_name, environment, ...) are resolved by the EKS add-ons stack.
+# The SAML settings (entity ID, org info, contacts and the Identity Center IdP) are built
+# from awx_operator.host and awx_operator.saml_idp_file; add extra_settings here to override.
+operator-controller:
+  spec:
+    template:
+      spec:
+        nodeSelector: { workload-type: system }
+        tolerations:
+          - key: workload-type
+            operator: Equal
+            value: system
+            effect: NoSchedule
+AWX:
+  spec:
+    # Must match the Karpenter NodePool name ([[account_name]]-[[environment]]-nodepool).
+    node_selector: |
+      karpenter.sh/nodepool: [[account_name]]-[[environment]]-nodepool
+    postgres_selector: |
+      karpenter.sh/nodepool: [[account_name]]-[[environment]]-nodepool
+    # The sclorg Postgres image runs as uid 26 and the new EBS volume is root-owned, so
+    # initdb fails. The operator's init container chowns the data dir (fsGroup would be
+    # dropped: the operator applies postgres_security_context_settings per container).
+    postgres_data_volume_init: true
+    # SOCIAL_AUTH_SAML_SP_PRIVATE_KEY / _PUBLIC_CERT must NOT go in this file;
+    # set them from a Kubernetes secret or the AWX UI (Settings > SAML).

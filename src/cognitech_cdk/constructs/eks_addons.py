@@ -773,6 +773,7 @@ class HostedChartProps(ChartProps):
     host: str | None = None
     ingress: LoadBalancerProps = LoadBalancerProps()
     create_instance: bool = False
+    saml_idp: Mapping[str, Any] | None = None
 
     @classmethod
     def from_dict(
@@ -782,17 +783,26 @@ class HostedChartProps(ChartProps):
         if raw is None:
             return None
         label = f"EKS add-ons '{cluster}', {key}"
-        keys = {*cls.KEYS, "host", "ingress"} | ({"create_instance"} if instance else set())
+        keys = {*cls.KEYS, "host", "ingress"} | ({"create_instance", "saml_idp_file"} if instance else set())
         data = schema.mapping(raw, label, keys)
         host = _host(data["host"], f"{label}: host") if data.get("host") is not None else None
         if data.get("ingress") is not None and host is None:
             raise ValueError(f"{label}: ingress needs host.")
         create = schema.boolean(data.get("create_instance"), f"{label}: create_instance") if instance else False
+        saml_idp = None
+        if data.get("saml_idp_file") is not None:
+            saml_idp = load_document(
+                schema.required_string(data["saml_idp_file"], f"{label}: saml_idp_file"),
+                f"{label}: saml_idp_file", base_dir=base_dir,
+            )
+            if not isinstance(saml_idp, Mapping) or not {"entity_id", "url", "x509cert"} <= set(saml_idp):
+                raise ValueError(f"{label}: saml_idp_file must map entity_id, url and x509cert.")
         return cls(
             **ChartProps.parse(data, label, version=version, namespace=namespace, release=release, base_dir=base_dir),
             host=host,
             ingress=LoadBalancerProps.from_dict(data.get("ingress"), f"{label}: ingress", defaults),
             create_instance=create,
+            saml_idp=saml_idp,
         )
 
 
