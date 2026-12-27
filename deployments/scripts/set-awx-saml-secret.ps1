@@ -5,7 +5,7 @@
 #   .\set-awx-saml-secret.ps1 [-Profile p] [-Region r] [-Name secret-name] [-AwxHost host] [-Force]
 param(
   [string]$Name,
-  [string]$AwxHost = $env:AWX_HOST,
+  [string]$AwxHost,
   [string]$Region,
   [string]$Profile,
   [switch]$Force
@@ -37,7 +37,7 @@ if (-not $Name) {
 }
 if (-not $Name) { throw 'Secret name is required.' }
 
-if (-not $AwxHost) { $AwxHost = Ask 'AWX host (awx_operator.host in env.yaml, e.g. awx.dev.example.com)' '' }
+if (-not $AwxHost) { $AwxHost = Ask 'AWX host (awx_operator.host in env.yaml)' $(if ($env:AWX_HOST) { $env:AWX_HOST } else { 'awx.dev.titancoretech.net' }) }
 if (-not $AwxHost) { throw 'AWX host is required.' }
 
 aws secretsmanager describe-secret --secret-id $Name @awsArgs *> $null

@@ -25,7 +25,7 @@ brackets; press Enter to accept it:
 | AWS profile | `AWS_PROFILE`, else blank (default credentials) |
 | AWS region | `AWS_REGION`, else the profile's region, else `us-east-1` |
 | Secret name | the secret ending in `-awx-saml-sp` found in that region (you pick if several) |
-| AWX host | none; enter `awx_operator.host` from `env.yaml` (or set `AWX_HOST`) |
+| AWX host | `AWX_HOST`, else `awx.dev.titancoretech.net` (change it for other environments) |
 
 Flags skip the matching prompt: `-p` profile, `-r` region, `-n` secret name, `-H` host,
 `-f` replace without asking (PowerShell: `-Profile -Region -Name -AwxHost -Force`).

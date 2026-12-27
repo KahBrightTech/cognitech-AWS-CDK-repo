@@ -6,7 +6,7 @@
 #   set-awx-saml-secret.sh [-p profile] [-r region] [-n secret-name] [-H awx-host] [-f]
 set -euo pipefail
 
-name="" host="${AWX_HOST:-}" region="" profile="" force=0
+name="" host="" region="" profile="" force=0
 while getopts "n:H:r:p:f" opt; do
   case $opt in
     n) name=$OPTARG ;; H) host=$OPTARG ;; r) region=$OPTARG ;; p) profile=$OPTARG ;; f) force=1 ;;
@@ -44,7 +44,7 @@ if [[ -z $name ]]; then
 fi
 [[ -n $name ]] || { echo "Secret name is required." >&2; exit 2; }
 
-[[ -n $host ]] || host=$(ask "AWX host (awx_operator.host in env.yaml, e.g. awx.dev.example.com)" "")
+[[ -n $host ]] || host=$(ask "AWX host (awx_operator.host in env.yaml)" "${AWX_HOST:-awx.dev.titancoretech.net}")
 [[ -n $host ]] || { echo "AWX host is required." >&2; exit 2; }
 
 if ! aws secretsmanager describe-secret --secret-id "$name" "${aws_args[@]}" >/dev/null 2>&1; then
