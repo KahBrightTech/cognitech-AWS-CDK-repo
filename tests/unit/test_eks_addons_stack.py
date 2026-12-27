@@ -255,6 +255,9 @@ def test_dev_enabled_applications_and_compute(write_env):
     assert awx["hostname"] == "awx.dev.titancoretech.net"
     assert yaml.safe_load(awx["node_selector"]) == {"karpenter.sh/nodepool": "md-preproduction-dev-nodepool"}
     assert awx["postgres_data_volume_init"] is True
+    settings = {item["setting"]: item["value"] for item in awx["extra_settings"]}
+    assert settings["SOCIAL_AUTH_SAML_SP_ENTITY_ID"] == "'https://awx.dev.titancoretech.net'"
+    assert settings["SOCIAL_AUTH_SAML_ORG_INFO"]["en-US"]["url"] == "https://awx.dev.titancoretech.net"
     awx_annotations = yaml.safe_load(awx["ingress_annotations"])
     assert awx_annotations["alb.ingress.kubernetes.io/group.name"] == "dev-shared"
     manifests = json.dumps(template.find_resources("Custom::AWSCDK-EKS-KubernetesResource"))

@@ -28,15 +28,12 @@ AWX:
     # SOCIAL_AUTH_SAML_SP_PRIVATE_KEY / _PUBLIC_CERT must NOT go in this file;
     # set them from a Kubernetes secret or the AWX UI (Settings > SAML).
     extra_settings:
-      - setting: SOCIAL_AUTH_SAML_SP_ENTITY_ID
-        # The operator writes scalar values verbatim into settings.py (Python), so strings need inner quotes.
-        value: "'https://awx.dev.titancoretech.net'"
+      # SOCIAL_AUTH_SAML_SP_ENTITY_ID and the ORG_INFO url are derived from awx_operator.host in code.
       - setting: SOCIAL_AUTH_SAML_ORG_INFO
         value:
           en-US:
             name: cognitech
             displayname: Cognitech
-            url: https://awx.dev.titancoretech.net
       - setting: SOCIAL_AUTH_SAML_TECHNICAL_CONTACT
         value: { givenName: Platform, emailAddress: kbrigthain@gmail.com }
       - setting: SOCIAL_AUTH_SAML_SUPPORT_CONTACT

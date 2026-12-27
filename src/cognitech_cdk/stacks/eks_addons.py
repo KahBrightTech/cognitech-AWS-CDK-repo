@@ -56,6 +56,26 @@ INTERRUPTION_EVENTS = (
 )
 
 
+def _awx_saml_settings(settings: Any, host: str) -> list[Any]:
+    """Derive the host-specific SAML settings so the values file stays environment-neutral.
+
+    The operator writes scalar values verbatim into a Python settings file, so strings are
+    quoted. Settings given in the values file win.
+    """
+    url = f"https://{host}"
+    items = list(settings or [])
+    present = {item.get("setting"): item for item in items if isinstance(item, dict)}
+    if "SOCIAL_AUTH_SAML_SP_ENTITY_ID" not in present:
+        items.append({"setting": "SOCIAL_AUTH_SAML_SP_ENTITY_ID", "value": repr(url)})
+    org = present.get("SOCIAL_AUTH_SAML_ORG_INFO")
+    if org is not None and isinstance(org.get("value"), dict):
+        org["value"] = {
+            lang: {"url": url, **info} if isinstance(info, dict) else info
+            for lang, info in org["value"].items()
+        }
+    return items
+
+
 class EksAddons:
     """Builds one cluster's add-ons into nested stacks of the EKS stack.
 
@@ -429,7 +449,9 @@ class EksAddons:
             if instance and instance.get("enabled", True):
                 # The AWX operator takes ownership of the instance's labels, which makes Helm's
                 # server-side apply fail on every upgrade, so the instance is applied separately.
-                spec = instance.get("spec", {})
+                spec = dict(instance.get("spec", {}))
+                if awx.host is not None:
+                    spec["extra_settings"] = _awx_saml_settings(spec.get("extra_settings", []), awx.host)
                 manifest = eks.KubernetesManifest(
                     self._scope_for("Apps"), "AwxInstance", cluster=cluster,
                     manifest=[{
