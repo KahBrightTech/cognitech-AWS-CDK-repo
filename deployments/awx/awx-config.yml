@@ -1,0 +1,92 @@
+---
+# Creates or updates AWX objects from a vars file. Safe to rerun (idempotent).
+#   ansible-playbook awx-config.yml -e @vars/mdpp-dev.yml
+# Connection comes from CONTROLLER_HOST and CONTROLLER_OAUTH_TOKEN (or
+# CONTROLLER_USERNAME / CONTROLLER_PASSWORD); run.sh sets these.
+- name: Configure AWX
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  collections:
+    - awx.awx
+  tasks:
+    - name: Organizations
+      awx.awx.organization:
+        name: "{{ item.name }}"
+        description: "{{ item.description | default(omit) }}"
+        state: present
+      loop: "{{ awx_organizations | default([]) }}"
+      loop_control: { label: "{{ item.name }}" }
+
+    - name: Teams
+      awx.awx.team:
+        name: "{{ item.name }}"
+        organization: "{{ item.organization }}"
+        state: present
+      loop: "{{ awx_teams | default([]) }}"
+      loop_control: { label: "{{ item.name }}" }
+
+    # Secret values use lookup('env', 'NAME') in the vars file so none are stored in git.
+    - name: Credentials
+      awx.awx.credential:
+        name: "{{ item.name }}"
+        organization: "{{ item.organization }}"
+        credential_type: "{{ item.type }}"
+        inputs: "{{ item.inputs | default({}) }}"
+        state: present
+      loop: "{{ awx_credentials | default([]) }}"
+      loop_control: { label: "{{ item.name }}" }
+      no_log: true
+
+    - name: Projects
+      awx.awx.project:
+        name: "{{ item.name }}"
+        organization: "{{ item.organization }}"
+        scm_type: git
+        scm_url: "{{ item.scm_url }}"
+        scm_branch: "{{ item.scm_branch | default(omit) }}"
+        credential: "{{ item.credential | default(omit) }}"
+        scm_update_on_launch: "{{ item.scm_update_on_launch | default(true) }}"
+        state: present
+      loop: "{{ awx_projects | default([]) }}"
+      loop_control: { label: "{{ item.name }}" }
+
+    - name: Inventories
+      awx.awx.inventory:
+        name: "{{ item.name }}"
+        organization: "{{ item.organization }}"
+        state: present
+      loop: "{{ awx_inventories | default([]) }}"
+      loop_control: { label: "{{ item.name }}" }
+
+    - name: Inventory hosts
+      awx.awx.host:
+        name: "{{ item.name }}"
+        inventory: "{{ item.inventory }}"
+        variables: "{{ item.variables | default({}) }}"
+        state: present
+      loop: "{{ awx_hosts | default([]) }}"
+      loop_control: { label: "{{ item.name }}" }
+
+    - name: Job templates
+      awx.awx.job_template:
+        name: "{{ item.name }}"
+        organization: "{{ item.organization }}"
+        project: "{{ item.project }}"
+        playbook: "{{ item.playbook }}"
+        inventory: "{{ item.inventory }}"
+        credentials: "{{ item.credentials | default(omit) }}"
+        extra_vars: "{{ item.extra_vars | default(omit) }}"
+        ask_variables_on_launch: "{{ item.ask_variables_on_launch | default(false) }}"
+        state: present
+      loop: "{{ awx_job_templates | default([]) }}"
+      loop_control: { label: "{{ item.name }}" }
+
+    - name: Schedules
+      awx.awx.schedule:
+        name: "{{ item.name }}"
+        unified_job_template: "{{ item.job_template }}"
+        rrule: "{{ item.rrule }}"
+        state: present
+      loop: "{{ awx_schedules | default([]) }}"
+      loop_control: { label: "{{ item.name }}" }

@@ -1,0 +1,42 @@
+---
+# Example AWX objects for md-preprod dev. Edit the values, then run ../run.sh.
+# Anything left out is skipped. Names are used to link objects together.
+awx_organizations:
+  - name: mdpp
+    description: md-preproduction platform
+
+awx_teams:
+  - name: platform
+    organization: mdpp
+
+# Secrets come from environment variables so nothing sensitive is stored in git.
+# Export GIT_TOKEN before running, or remove this block if the repos are public.
+awx_credentials:
+  - name: github-token
+    organization: mdpp
+    type: Source Control
+    inputs:
+      username: git
+      password: "{{ lookup('env', 'GIT_TOKEN') }}"
+
+awx_projects:
+  - name: platform-playbooks
+    organization: mdpp
+    scm_url: https://github.com/KahBrightTech/REPLACE-WITH-PLAYBOOK-REPO.git
+    scm_branch: main
+    credential: github-token
+
+awx_inventories:
+  - name: eks-hosts
+    organization: mdpp
+
+awx_hosts: []
+
+awx_job_templates:
+  - name: run-baseline
+    organization: mdpp
+    project: platform-playbooks
+    playbook: site.yml
+    inventory: eks-hosts
+
+awx_schedules: []
