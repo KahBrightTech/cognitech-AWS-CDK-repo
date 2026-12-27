@@ -13,6 +13,10 @@ spec:
       - key: karpenter.k8s.aws/instance-category
         operator: In
         values: [t, m, c]
+      # t3.nano/micro/small allow only a handful of pods per node, which blocks rollouts.
+      - key: karpenter.k8s.aws/instance-size
+        operator: NotIn
+        values: [nano, micro, small]
       - key: karpenter.sh/capacity-type
         operator: In
         values: [on-demand]
@@ -21,7 +25,7 @@ spec:
         values: [amd64]
       expireAfter: 720h
   limits:
-    cpu: "8"
+    cpu: "16"
   disruption:
     consolidationPolicy: WhenEmptyOrUnderutilized
     consolidateAfter: 1m

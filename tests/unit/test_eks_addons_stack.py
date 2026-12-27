@@ -623,6 +623,10 @@ def test_native_karpenter_files_apply_named_selectors_and_preserve_order(write_e
         "int-production-test-nodeclass"
     )
     expected[1]["spec"]["template"]["spec"]["requirements"][0]["values"] = ["t", "m", "c"]
+    expected[1]["spec"]["template"]["spec"]["requirements"].insert(1, {
+        "key": "karpenter.k8s.aws/instance-size", "operator": "NotIn", "values": ["nano", "micro", "small"],
+    })
+    expected[1]["spec"]["limits"]["cpu"] = "16"
     assert _karpenter_objects(native) == expected
     assert _nested_order(native_stack) == _nested_order(legacy_stack)
 
@@ -671,7 +675,7 @@ def test_native_selectors_variables_profile_and_extra_options(write_env):
     assert node_class["spec"]["blockDeviceMappings"] == spec["blockDeviceMappings"]
     assert node_pool["spec"]["template"]["spec"]["nodeClassRef"]["name"] == "int-production-test-nodeclass"
     assert node_pool["spec"]["weight"] == 20
-    assert node_pool["spec"]["limits"] == {"cpu": "8", "memory": "32Gi"}
+    assert node_pool["spec"]["limits"] == {"cpu": "16", "memory": "32Gi"}
     assert node_pool["spec"]["template"]["spec"]["taints"][0]["effect"] == "NoSchedule"
 
 
