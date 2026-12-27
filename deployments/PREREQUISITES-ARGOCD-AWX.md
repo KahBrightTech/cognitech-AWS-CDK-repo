@@ -43,14 +43,17 @@ email, not per group.
    (`<account_name>-<environment>-nodepool`). A mismatch leaves AWX pods Pending.
 4. Keep the `secrets` entry (`awx-saml-sp`) and the `external_secrets` block in `env.yaml`.
 5. After the `secrets` stack is deployed, create the AWX SAML key once per account:
-   see `deployments/README.md` (`deployments/scripts/set-awx-saml-secret.sh` or `.ps1`).
+   see `deployments/README.md` and the scripts `deployments/scripts/set-awx-saml-secret.sh` / `.ps1`.
    AWX stays in `ContainerCreating` until the secret has a value.
 
 ## Deploy order
 
 1. Complete the console steps and file edits above and commit them.
 2. Deploy the base stacks (network, security, iam, certificates, key-pairs).
-3. Deploy the `secrets` stack, then run the AWX secret script.
+3. Deploy the `secrets` stack, then run the AWX secret script from the repo root:
+   `deployments/scripts/set-awx-saml-secret.sh` (Linux, macOS, WSL) or
+   `deployments/scripts/set-awx-saml-secret.ps1` (PowerShell 7+). Arguments and an
+   example are in `deployments/README.md`.
 4. Deploy the `eks` stack (installs External Secrets, ArgoCD and AWX).
 5. Sign in to both hostnames through Identity Center. The first AWX SAML login
    creates a normal user; promote an admin with `awx-manage promote_admin <user>`.

@@ -9,7 +9,7 @@ for it (`secrets` in `env.yaml`); you fill it once with a script. The deployment
 Secret, and AWX does not finish starting until the secret has a value.
 
 1. Deploy the `secrets` stack (it is in the workflow's stack list).
-2. Run the script with credentials for the target account. The secret name is
+2. Run the script from `deployments/scripts/` (`set-awx-saml-secret.sh` or `.ps1`) with credentials for the target account. The secret name is
    `<account_name>-<region_prefix>-<environment>-awx-saml-sp`.
 
 Linux / macOS / WSL:
