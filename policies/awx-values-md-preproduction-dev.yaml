@@ -29,7 +29,8 @@ AWX:
     # set them from a Kubernetes secret or the AWX UI (Settings > SAML).
     extra_settings:
       - setting: SOCIAL_AUTH_SAML_SP_ENTITY_ID
-        value: https://awx.dev.titancoretech.net
+        # The operator writes scalar values verbatim into settings.py (Python), so strings need inner quotes.
+        value: "'https://awx.dev.titancoretech.net'"
       - setting: SOCIAL_AUTH_SAML_ORG_INFO
         value:
           en-US:

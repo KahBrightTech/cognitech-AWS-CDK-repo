@@ -203,7 +203,7 @@ def test_dev_system_and_optional_application_scheduling(write_env):
         assert_system(charts[name])
     assert_system(charts["argocd"]["global"])
     assert charts["argocd"]["redis-ha"]["enabled"] is False
-    assert_system(charts["nginx-ingress-public"]["controller"])
+    assert "nginx-ingress-public" not in charts
     gateway = charts["nginx-gateway-fabric"]
     assert_system(gateway["nginxGateway"])
     assert_system(gateway["nginx"]["pod"])
@@ -228,7 +228,7 @@ def test_dev_enabled_applications_and_compute(write_env):
     charts = _charts(template)
     assert set(charts) == {
         "karpenter", "aws-load-balancer-controller",
-        "argocd", "nginx-ingress-public", "awx-operator",
+        "argocd", "awx-operator",
     }
     argocd = json.loads(_values(charts["argocd"]))
     assert argocd["global"]["domain"] == "argocd.dev.titancoretech.net"
