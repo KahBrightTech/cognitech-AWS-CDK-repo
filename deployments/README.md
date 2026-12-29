@@ -9,15 +9,15 @@ for it (`secrets` in `env.yaml`); you fill it once with a script. The deployment
 Secret, and AWX does not finish starting until the secret has a value.
 
 1. Deploy the `secrets` stack (it is in the workflow's stack list).
-2. Run the script from `deployments/scripts/` (`set-awx-saml-secret.sh` or `.ps1`) with credentials for the target account. The secret name is
+2. Run the script from `scripts/` (`set-awx-saml-secret.sh` or `.ps1`) with credentials for the target account. The secret name is
    `<account_name>-<region_prefix>-<environment>-awx-saml-sp`.
 
 Run it with no arguments and answer the prompts. Each prompt shows a default in
 brackets; press Enter to accept it:
 
 ```
-./deployments/scripts/set-awx-saml-secret.sh      # Linux, macOS, WSL
-./deployments/scripts/set-awx-saml-secret.ps1     # PowerShell 7+
+./scripts/set-awx-saml-secret.sh      # Linux, macOS, WSL
+./scripts/set-awx-saml-secret.ps1     # PowerShell 7+
 ```
 
 | Prompt | Default |
@@ -39,7 +39,7 @@ See `docs/argocd-awx-identity-center-sso.md` for the rest of the SSO setup.
 
 ## App-team access roles (Identity Center)
 
-`deployments/scripts/create-app-team-access.sh` (or `.ps1`) creates a role like nova's
+`scripts/create-app-team-access.sh` (or `.ps1`) creates a role like nova's
 `App-team-Cluster-ns-access`: a permission set with EKS read access, an Identity Center group,
 and an assignment of that group to every active account in the organization. It prompts for team
 name, permission set, group, accounts and session length (defaults shown); flags

@@ -101,13 +101,13 @@ AWX needs its own SAML key and certificate. Two pieces create it:
 1. The `secrets` section of `env.yaml` makes the `secrets` stack create an empty
    Secrets Manager secret named `<account_name>-<region_prefix>-<environment>-awx-saml-sp`
    (`md-preproduction-use1-dev-awx-saml-sp` here). The stack never holds the key.
-2. After that stack is deployed, run the script in `deployments/scripts/` once per
+2. After that stack is deployed, run the script in `scripts/` once per
    account. It generates the cert and key and stores them in the secret (see
    `deployments/README.md`):
 
 ```
-./deployments/scripts/set-awx-saml-secret.sh -n <secret_name> -H <awx_host> -r <region> [-p <profile>]
-./deployments/scripts/set-awx-saml-secret.ps1 -Name <secret_name> -AwxHost <awx_host> -Region <region> [-Profile <profile>]
+./scripts/set-awx-saml-secret.sh -n <secret_name> -H <awx_host> -r <region> [-p <profile>]
+./scripts/set-awx-saml-secret.ps1 -Name <secret_name> -AwxHost <awx_host> -Region <region> [-Profile <profile>]
 ```
 
 `external_secrets` then installs External Secrets and builds the `awx-saml-sp`
