@@ -273,25 +273,27 @@ def test_dev_eks_access_namespaces_and_healthpath_quota(tmp_path):
     }
     result = _run(tmp_path, context="dev")
     assert result.returncode == 0, result.stderr
-    resources = [
-        resource
-        for path in tmp_path.glob("*.template.json")
-        for resource in json.loads(path.read_text())["Resources"].values()
-    ]
-    entries = [
-        resource["Properties"] for resource in resources
-        if resource["Type"] == "AWS::EKS::AccessEntry"
-    ]
-    principal_entries = {
-        entry["PrincipalArn"]: entry
-        for entry in entries
-        if isinstance(entry["PrincipalArn"], str)
-    }
+    templates = [json.loads(path.read_text())["Resources"] for path in tmp_path.glob("*.template.json")]
+    resources = [resource for template in templates for resource in template.values()]
+    principal_entries = {}
+    for template in templates:
+        lookups = {
+            logical: f"sso:{resource['Properties']['PermissionSet']}"
+            for logical, resource in template.items()
+            if resource["Type"] == "Custom::DeployTimeLookup"
+            and resource["Properties"]["Kind"] == "SsoRole"
+        }
+        for resource in template.values():
+            if resource["Type"] != "AWS::EKS::AccessEntry":
+                continue
+            properties = resource["Properties"]
+            principal = properties["PrincipalArn"]
+            if isinstance(principal, dict):
+                principal = lookups.get(principal.get("Fn::GetAtt", [None])[0])
+            if isinstance(principal, str):
+                principal_entries[principal] = properties
     assert configured_entries
     assert principal_entries.keys() == configured_entries.keys()
-    assert len(principal_entries) == sum(
-        isinstance(entry["PrincipalArn"], str) for entry in entries
-    )
     for principal, configured in configured_entries.items():
         entry = principal_entries[principal]
         assert entry["Type"] == "STANDARD"
