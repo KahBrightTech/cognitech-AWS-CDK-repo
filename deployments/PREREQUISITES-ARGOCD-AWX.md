@@ -35,8 +35,11 @@ email, not per group.
 1. **console:** create a second custom SAML 2.0 application (`AWX-<env>`).
    - ACS URL: `https://awx.<environment>.<domain>/sso/complete/saml/`
    - Audience: `https://awx.<environment>.<domain>`
-   - Attribute mappings: `User.Email`, `User.FirstName`, `User.LastName`; Subject = `${user:email}`.
+   - Attribute mappings: `Subject` = `${user:email}`, `User.Email` = `${user:email}`, `User.FirstName` = `${user:givenName}`, `User.LastName` = `${user:familyName}`.
+   - Relay state (application properties): `idc`. Without it AWX rejects tile sign-ins.
    - Assign users or groups.
+   - Sign in from the IdC portal tile. Starting at the AWX URL (SP-initiated) is refused by IdC with 403.
+   - Custom SAML apps can't be deleted or disabled through the API; remove replaced apps in the console so old tiles can't be used.
 2. Put the IdC sign-in URL, issuer and certificate in `policies/awx-identity-center-idp.yaml`.
 3. Make `node_selector` and `postgres_selector` in `policies/awx-values.yaml`
    equal the Karpenter NodePool name in `policies/karpenter/`

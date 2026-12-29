@@ -79,9 +79,13 @@ Create a second custom SAML 2.0 application named `AWX-mdpp`.
 
 1. Application ACS URL: `https://awx.dev.titancoretech.net/sso/complete/saml/`
 2. Application SAML audience: `https://awx.dev.titancoretech.net`
-3. Attribute mappings (match `attr_*` in the values file): `User.Email`,
-   `User.FirstName`, `User.LastName`; Subject = `${user:email}`.
-4. Assign users or groups.
+3. Attribute mappings (match `attr_*` in the values file): `User.Email` =
+   `${user:email}`, `User.FirstName` = `${user:givenName}`,
+   `User.LastName` = `${user:familyName}`; Subject = `${user:email}`.
+4. Set the application's relay state to `idc` and assign users or groups.
+   Users sign in from the IdC portal tile; IdC refuses SP-initiated sign-in
+   (starting at the AWX URL) with 403. A tile without the relay state, or the
+   tile of a replaced app, fails in AWX with an empty `social ''` error.
 5. Copy the sign-in URL, issuer and certificate into
    `policies/awx-identity-center-idp.yaml` (`entity_id`, `url`, `x509cert`),
    referenced by `awx_operator.saml_idp_file`. The SP entity ID, org info and
