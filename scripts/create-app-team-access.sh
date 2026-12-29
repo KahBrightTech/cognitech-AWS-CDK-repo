@@ -56,9 +56,7 @@ POLICY='{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":["eks:Li
 aws sso-admin put-inline-policy-to-permission-set --instance-arn "$INSTANCE_ARN" --permission-set-arn "$PS_ARN" --inline-policy "$POLICY"
 
 # Group: reuse it if the name exists.
-GROUP_ID=$(aws identitystore get-group-id --identity-store-id "$STORE_ID" \
-  --alternate-identifier "UniqueAttribute={AttributePath=displayName,AttributeValue=$GROUP}" \
-  --query GroupId --output text 2>/dev/null || true)
+GROUP_ID=$(aws identitystore list-groups --identity-store-id "$STORE_ID" --filters "AttributePath=DisplayName,AttributeValue=$GROUP" --query "Groups[0].GroupId" --output text 2>/dev/null || true)
 if [ -z "$GROUP_ID" ] || [ "$GROUP_ID" = "None" ]; then
   GROUP_ID=$(aws identitystore create-group --identity-store-id "$STORE_ID" --display-name "$GROUP" \
     --description "$TEAM team" --query GroupId --output text)
@@ -74,9 +72,7 @@ IFS=',' read -ra USER_LIST <<< "$USERS"
 for u in "${USER_LIST[@]}"; do
   u=$(echo "$u" | tr -d ' ')
   case "${u,,}" in ""|none) continue ;; esac
-  uid=$(aws identitystore get-user-id --identity-store-id "$STORE_ID" \
-    --alternate-identifier "UniqueAttribute={AttributePath=userName,AttributeValue=$u}" \
-    --query UserId --output text 2>/dev/null || true)
+  uid=$(aws identitystore list-users --identity-store-id "$STORE_ID" --filters "AttributePath=UserName,AttributeValue=$u" --query "Users[0].UserId" --output text 2>/dev/null || true)
   if [ -z "$uid" ] || [ "$uid" = "None" ]; then echo "  user $u not found, skipped"; continue; fi
   if aws identitystore create-group-membership --identity-store-id "$STORE_ID" --group-id "$GROUP_ID" \
       --member-id "UserId=$uid" >/dev/null 2>&1; then echo "  added $u to $GROUP"; else echo "  $u is already in $GROUP (or could not be added)"; fi
@@ -91,9 +87,7 @@ IFS=',' read -ra XG <<< "$EXTRA_GROUPS"
 for g in "${XG[@]}"; do
   g=$(echo "$g" | sed 's/^ *//;s/ *$//')
   case "${g,,}" in ""|none) continue ;; esac
-  gid=$(aws identitystore get-group-id --identity-store-id "$STORE_ID" \
-    --alternate-identifier "UniqueAttribute={AttributePath=displayName,AttributeValue=$g}" \
-    --query GroupId --output text 2>/dev/null || true)
+  gid=$(aws identitystore list-groups --identity-store-id "$STORE_ID" --filters "AttributePath=DisplayName,AttributeValue=$g" --query "Groups[0].GroupId" --output text 2>/dev/null || true)
   if [ -z "$gid" ] || [ "$gid" = "None" ]; then echo "  group $g not found, skipped"; else PRINCIPAL_IDS+=("$gid"); fi
 done
 

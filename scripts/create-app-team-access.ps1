@@ -55,9 +55,7 @@ Set-Content -Path $policyFile -Value $policy -NoNewline
 aws sso-admin put-inline-policy-to-permission-set --instance-arn $instanceArn --permission-set-arn $psArn --inline-policy "file://$policyFile"
 Remove-Item $policyFile
 
-$groupId = aws identitystore get-group-id --identity-store-id $storeId `
-  --alternate-identifier "UniqueAttribute={AttributePath=displayName,AttributeValue=$Group}" `
-  --query GroupId --output text 2>$null
+$groupId = aws identitystore list-groups --identity-store-id $storeId --filters "AttributePath=DisplayName,AttributeValue=$Group" --query "Groups[0].GroupId" --output text 2>$null
 if ($LASTEXITCODE -ne 0 -or -not $groupId -or $groupId -eq "None") {
   $groupId = aws identitystore create-group --identity-store-id $storeId --display-name $Group `
     --description "$Team team" --query GroupId --output text
@@ -69,8 +67,7 @@ if (-not $Users) {
   (aws identitystore list-users --identity-store-id $storeId --query "Users[].UserName" --output text) -split "\s+" | ForEach-Object { Write-Host "  $_" }
   $Users = (Ask "Users to add to $Group (Identity Center user names, comma separated; type none to skip)" "none") -split "[,\s]+" | Where-Object { $_ -and $_ -ne "none" } }
 foreach ($u in $Users) {
-  $uid = aws identitystore get-user-id --identity-store-id $storeId `
-    --alternate-identifier "UniqueAttribute={AttributePath=userName,AttributeValue=$u}" --query UserId --output text 2>$null
+  $uid = aws identitystore list-users --identity-store-id $storeId --filters "AttributePath=UserName,AttributeValue=$u" --query "Users[0].UserId" --output text 2>$null
   if ($LASTEXITCODE -ne 0 -or -not $uid -or $uid -eq "None") { Write-Host "  user $u not found, skipped"; continue }
   aws identitystore create-group-membership --identity-store-id $storeId --group-id $groupId --member-id "UserId=$uid" *>$null
   if ($LASTEXITCODE -eq 0) { Write-Host "  added $u to $Group" } else { Write-Host "  $u is already in $Group (or could not be added)" }
@@ -80,8 +77,7 @@ foreach ($u in $Users) {
 $principals = @($groupId)
 if (-not $ExtraGroups) { $ExtraGroups = (Ask "Other existing groups to assign too (comma separated; type none to skip)" "none") -split "\s*,\s*" | Where-Object { $_ -and $_ -ne "none" } }
 foreach ($g in $ExtraGroups) {
-  $gid = aws identitystore get-group-id --identity-store-id $storeId `
-    --alternate-identifier "UniqueAttribute={AttributePath=displayName,AttributeValue=$g}" --query GroupId --output text 2>$null
+  $gid = aws identitystore list-groups --identity-store-id $storeId --filters "AttributePath=DisplayName,AttributeValue=$g" --query "Groups[0].GroupId" --output text 2>$null
   if ($LASTEXITCODE -ne 0 -or -not $gid -or $gid -eq "None") { Write-Host "  group $g not found, skipped" } else { $principals += $gid }
 }
 
