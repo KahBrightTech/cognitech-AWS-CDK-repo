@@ -36,3 +36,16 @@ Flags skip the matching prompt: `-p` profile, `-r` region, `-n` secret name, `-H
 - After rotating, restart the AWX web and task pods once the Secret refreshes.
 
 See `docs/argocd-awx-identity-center-sso.md` for the rest of the SSO setup.
+
+## App-team access roles (Identity Center)
+
+`deployments/scripts/create-app-team-access.sh` (or `.ps1`) creates a role like nova's
+`App-team-Cluster-ns-access`: a permission set with EKS read access, an Identity Center group,
+and an assignment of that group to every active account in the organization. It prompts for team
+name, permission set, group, accounts and session length (defaults shown); flags
+`-t -g -n -a -d -p -r` (PowerShell: `-Team -Group -PermissionSet -Accounts -Duration -Profile -Region`)
+skip the prompts. Run it with management-account credentials. It is safe to rerun.
+
+It only creates the role and assignments. To give the team namespace access in a cluster, add the
+role ARN to `eks_access_principals` in `base.yaml`, an access entry with
+`kubernetes_groups: [<team>-team]`, and a Role/RoleBinding for that group in `env.yaml`.
