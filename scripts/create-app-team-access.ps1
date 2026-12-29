@@ -3,10 +3,10 @@
 # every account of the organization. Run it with credentials for the management account
 # (or the Identity Center delegated admin). Every value is prompted with a default;
 # parameters skip the prompts.
-#   .\create-app-team-access.ps1 [-Team nova] [-Group nova-team] [-PermissionSet name] [-Accounts a,b] [-Duration PT8H] [-Profile p] [-Region r]
+#   .\create-app-team-access.ps1 [-Team nova] [-Group nova-team] [-PermissionSet name] [-Accounts a,b] [-Duration PT8H] [-Users a,b] [-ExtraGroups g1,g2] [-Profile p] [-Region r]
 param(
   [string]$Team, [string]$Group, [string]$PermissionSet, [string[]]$Accounts,
-  [string]$Duration, [string]$Profile, [string]$Region
+  [string]$Duration, [string[]]$Users, [string[]]$ExtraGroups, [string]$Profile, [string]$Region
 )
 $ErrorActionPreference = "Stop"
 $env:AWS_PAGER = ""
@@ -61,20 +61,40 @@ $groupId = aws identitystore get-group-id --identity-store-id $storeId `
 if ($LASTEXITCODE -ne 0 -or -not $groupId -or $groupId -eq "None") {
   $groupId = aws identitystore create-group --identity-store-id $storeId --display-name $Group `
     --description "$Team team" --query GroupId --output text
-  Write-Host "Created group $Group (add its members in Identity Center)"
+  Write-Host "Created group $Group"
+}
+
+if (-not $Users) { $Users = (Ask "Users to add to $Group (Identity Center user names, comma separated; blank = none)" "") -split "[,\s]+" | Where-Object { $_ } }
+foreach ($u in $Users) {
+  $uid = aws identitystore get-user-id --identity-store-id $storeId `
+    --alternate-identifier "UniqueAttribute={AttributePath=userName,AttributeValue=$u}" --query UserId --output text 2>$null
+  if ($LASTEXITCODE -ne 0 -or -not $uid -or $uid -eq "None") { Write-Host "  user $u not found, skipped"; continue }
+  aws identitystore create-group-membership --identity-store-id $storeId --group-id $groupId --member-id "UserId=$uid" *>$null
+  if ($LASTEXITCODE -eq 0) { Write-Host "  added $u to $Group" } else { Write-Host "  $u is already in $Group (or could not be added)" }
+}
+
+# Groups that get the permission set: the team group plus any extra existing groups.
+$principals = @($groupId)
+if (-not $ExtraGroups) { $ExtraGroups = (Ask "Other existing groups to assign too (comma separated; blank = none)" "") -split "\s*,\s*" | Where-Object { $_ } }
+foreach ($g in $ExtraGroups) {
+  $gid = aws identitystore get-group-id --identity-store-id $storeId `
+    --alternate-identifier "UniqueAttribute={AttributePath=displayName,AttributeValue=$g}" --query GroupId --output text 2>$null
+  if ($LASTEXITCODE -ne 0 -or -not $gid -or $gid -eq "None") { Write-Host "  group $g not found, skipped" } else { $principals += $gid }
 }
 
 foreach ($acct in $Accounts) {
-  $req = aws sso-admin create-account-assignment --instance-arn $instanceArn --target-id $acct --target-type AWS_ACCOUNT `
-    --permission-set-arn $psArn --principal-type GROUP --principal-id $groupId `
-    --query "AccountAssignmentCreationStatus.RequestId" --output text
-  $status = "IN_PROGRESS"
-  for ($i = 0; $i -lt 30 -and $status -eq "IN_PROGRESS"; $i++) {
-    $status = aws sso-admin describe-account-assignment-creation-status --instance-arn $instanceArn `
-      --account-assignment-creation-request-id $req --query "AccountAssignmentCreationStatus.Status" --output text
-    if ($status -eq "IN_PROGRESS") { Start-Sleep -Seconds 2 }
+  foreach ($pid_ in $principals) {
+    $req = aws sso-admin create-account-assignment --instance-arn $instanceArn --target-id $acct --target-type AWS_ACCOUNT `
+      --permission-set-arn $psArn --principal-type GROUP --principal-id $pid_ `
+      --query "AccountAssignmentCreationStatus.RequestId" --output text
+    $status = "IN_PROGRESS"
+    for ($i = 0; $i -lt 30 -and $status -eq "IN_PROGRESS"; $i++) {
+      $status = aws sso-admin describe-account-assignment-creation-status --instance-arn $instanceArn `
+        --account-assignment-creation-request-id $req --query "AccountAssignmentCreationStatus.Status" --output text
+      if ($status -eq "IN_PROGRESS") { Start-Sleep -Seconds 2 }
+    }
+    Write-Host "  ${acct} ($pid_): $status"
   }
-  Write-Host "  ${acct}: $status"
 }
 
 Write-Host @"

@@ -3,15 +3,16 @@
 # a permission set with read access to EKS, plus an Identity Center group assigned to it in
 # every account of the organization. Run it with credentials for the management account
 # (or the Identity Center delegated admin).
-#   ./create-app-team-access.sh [-t team] [-g group] [-n permission-set] [-a acct1,acct2] [-d PT8H] [-p profile] [-r region]
+#   ./create-app-team-access.sh [-t team] [-g group] [-n permission-set] [-a acct1,acct2] [-d PT8H] [-u user1,user2] [-G group2,group3] [-p profile] [-r region]
+# -u adds Identity Center users (user names) to the team group; -G also assigns existing groups.
 # Every value is prompted with a default; flags skip the prompts.
 set -euo pipefail
 
-TEAM="" GROUP="" PSNAME="" ACCOUNTS="" DURATION="" PROFILE_ARG="${AWS_PROFILE:-}" REGION=""
-while getopts "t:g:n:a:d:p:r:" opt; do
+TEAM="" GROUP="" PSNAME="" ACCOUNTS="" DURATION="" USERS="" EXTRA_GROUPS="" PROFILE_ARG="${AWS_PROFILE:-}" REGION=""
+while getopts "t:g:n:a:d:u:G:p:r:" opt; do
   case $opt in
     t) TEAM=$OPTARG ;; g) GROUP=$OPTARG ;; n) PSNAME=$OPTARG ;; a) ACCOUNTS=$OPTARG ;;
-    d) DURATION=$OPTARG ;; p) PROFILE_ARG=$OPTARG ;; r) REGION=$OPTARG ;; *) exit 1 ;;
+    d) DURATION=$OPTARG ;; u) USERS=$OPTARG ;; G) EXTRA_GROUPS=$OPTARG ;; p) PROFILE_ARG=$OPTARG ;; r) REGION=$OPTARG ;; *) exit 1 ;;
   esac
 done
 
@@ -61,23 +62,55 @@ GROUP_ID=$(aws identitystore get-group-id --identity-store-id "$STORE_ID" \
 if [ -z "$GROUP_ID" ] || [ "$GROUP_ID" = "None" ]; then
   GROUP_ID=$(aws identitystore create-group --identity-store-id "$STORE_ID" --display-name "$GROUP" \
     --description "$TEAM team" --query GroupId --output text)
-  echo "Created group $GROUP (add its members in Identity Center)"
+  echo "Created group $GROUP"
 fi
 
-# Assign the group to every account. Existing assignments are skipped by the API.
+if [ -z "$USERS" ] && [ -t 0 ]; then
+  USERS=$(ask "Users to add to $GROUP (Identity Center user names, comma separated; blank = none)" "")
+fi
+IFS=',' read -ra USER_LIST <<< "$USERS"
+for u in "${USER_LIST[@]}"; do
+  u=$(echo "$u" | tr -d ' ')
+  [ -n "$u" ] || continue
+  uid=$(aws identitystore get-user-id --identity-store-id "$STORE_ID" \
+    --alternate-identifier "UniqueAttribute={AttributePath=userName,AttributeValue=$u}" \
+    --query UserId --output text 2>/dev/null || true)
+  if [ -z "$uid" ] || [ "$uid" = "None" ]; then echo "  user $u not found, skipped"; continue; fi
+  if aws identitystore create-group-membership --identity-store-id "$STORE_ID" --group-id "$GROUP_ID" \
+      --member-id "UserId=$uid" >/dev/null 2>&1; then echo "  added $u to $GROUP"; else echo "  $u is already in $GROUP (or could not be added)"; fi
+done
+
+# Groups that get the permission set: the team group plus any extra existing groups.
+PRINCIPAL_IDS=("$GROUP_ID")
+if [ -z "$EXTRA_GROUPS" ] && [ -t 0 ]; then
+  EXTRA_GROUPS=$(ask "Other existing groups to assign too (comma separated; blank = none)" "")
+fi
+IFS=',' read -ra XG <<< "$EXTRA_GROUPS"
+for g in "${XG[@]}"; do
+  g=$(echo "$g" | sed 's/^ *//;s/ *$//')
+  [ -n "$g" ] || continue
+  gid=$(aws identitystore get-group-id --identity-store-id "$STORE_ID" \
+    --alternate-identifier "UniqueAttribute={AttributePath=displayName,AttributeValue=$g}" \
+    --query GroupId --output text 2>/dev/null || true)
+  if [ -z "$gid" ] || [ "$gid" = "None" ]; then echo "  group $g not found, skipped"; else PRINCIPAL_IDS+=("$gid"); fi
+done
+
+# Assign the groups to every account. Existing assignments are skipped by the API.
 IFS=',' read -ra ACCT_LIST <<< "$ACCOUNTS"
 for acct in "${ACCT_LIST[@]}"; do
   acct=$(echo "$acct" | tr -d ' ')
-  req=$(aws sso-admin create-account-assignment --instance-arn "$INSTANCE_ARN" --target-id "$acct" --target-type AWS_ACCOUNT \
-    --permission-set-arn "$PS_ARN" --principal-type GROUP --principal-id "$GROUP_ID" \
-    --query "AccountAssignmentCreationStatus.RequestId" --output text)
-  for _ in $(seq 1 30); do
-    status=$(aws sso-admin describe-account-assignment-creation-status --instance-arn "$INSTANCE_ARN" \
-      --account-assignment-creation-request-id "$req" --query "AccountAssignmentCreationStatus.Status" --output text)
-    [ "$status" != "IN_PROGRESS" ] && break
-    sleep 2
+  for pid in "${PRINCIPAL_IDS[@]}"; do
+    req=$(aws sso-admin create-account-assignment --instance-arn "$INSTANCE_ARN" --target-id "$acct" --target-type AWS_ACCOUNT \
+      --permission-set-arn "$PS_ARN" --principal-type GROUP --principal-id "$pid" \
+      --query "AccountAssignmentCreationStatus.RequestId" --output text)
+    for _ in $(seq 1 30); do
+      status=$(aws sso-admin describe-account-assignment-creation-status --instance-arn "$INSTANCE_ARN" \
+        --account-assignment-creation-request-id "$req" --query "AccountAssignmentCreationStatus.Status" --output text)
+      [ "$status" != "IN_PROGRESS" ] && break
+      sleep 2
+    done
+    echo "  $acct ($pid): $status"
   done
-  echo "  $acct: $status"
 done
 
 cat <<EOF
