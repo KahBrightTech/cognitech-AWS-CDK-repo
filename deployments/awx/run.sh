@@ -26,10 +26,16 @@ if [ ! -x "$VENV/bin/ansible-playbook" ]; then
 fi
 export PATH="$VENV/bin:$PATH"
 if ! ansible-galaxy collection list awx.awx 2>/dev/null | grep -q awx.awx; then
-  for attempt in 1 2 3 4 5; do
+  for attempt in 1 2 3; do
     ansible-galaxy collection install -r requirements.yml && break
-    [ "$attempt" = 5 ] && { echo "Could not install awx.awx from Galaxy (service may be down); try again later."; exit 1; }
-    echo "Galaxy install failed (attempt $attempt/5), retrying in 20s ..."; sleep 20
+    if [ "$attempt" = 3 ]; then
+      echo "Galaxy is unavailable; installing awx.awx from the AWX GitHub repo instead ..."
+      ansible-galaxy collection install \
+        "git+https://github.com/ansible/awx.git#/awx_collection,${AWX_COLLECTION_REF:-24.6.1}" \
+        || { echo "Could not install awx.awx from Galaxy or GitHub."; exit 1; }
+      break
+    fi
+    echo "Galaxy install failed (attempt $attempt/3), retrying in 10s ..."; sleep 10
   done
 fi
 
