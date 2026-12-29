@@ -34,9 +34,19 @@ if ! ansible-galaxy collection list awx.awx 2>/dev/null | grep -q awx.awx; then
 fi
 
 export CONTROLLER_HOST="https://$HOST"
+if grep -q "REPLACE-WITH" "$VARS"; then
+  echo "$VARS still contains a REPLACE-WITH placeholder (for example the playbook repo URL). Edit it first."; exit 1
+fi
+if grep -q "GIT_TOKEN" "$VARS" && [ -z "${GIT_TOKEN:-}" ]; then
+  echo "$VARS reads GIT_TOKEN but it is not set. Export it, or remove the credential if the repos are public."; exit 1
+fi
 if [ -z "${CONTROLLER_OAUTH_TOKEN:-}" ]; then
   export CONTROLLER_USERNAME=admin
-  CONTROLLER_PASSWORD=$(kubectl get secret awx-admin-password -n "$NS" -o jsonpath='{.data.password}' | base64 -d)
+  CONTROLLER_PASSWORD=$(kubectl get secret awx-admin-password -n "$NS" -o jsonpath='{.data.password}' | base64 -d) || true
+  if [ -z "${CONTROLLER_PASSWORD:-}" ]; then
+    echo "Could not read the AWX admin password. Point kubectl at the cluster first (aws eks update-kubeconfig ... --profile <mdpp profile>), or set CONTROLLER_OAUTH_TOKEN."
+    exit 1
+  fi
   export CONTROLLER_PASSWORD
 fi
 
