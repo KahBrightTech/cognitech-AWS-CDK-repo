@@ -68,12 +68,12 @@ fi
 if [ -z "$USERS" ] && [ -t 0 ]; then
   echo "Identity Center users:"
   aws identitystore list-users --identity-store-id "$STORE_ID" --query "Users[].UserName" --output text | tr '\t' '\n' | sed 's/^/  /'
-  USERS=$(ask "Users to add to $GROUP (Identity Center user names, comma separated; blank = none)" "")
+  USERS=$(ask "Users to add to $GROUP (Identity Center user names, comma separated; type none to skip)" "none")
 fi
 IFS=',' read -ra USER_LIST <<< "$USERS"
 for u in "${USER_LIST[@]}"; do
   u=$(echo "$u" | tr -d ' ')
-  [ -n "$u" ] || continue
+  case "${u,,}" in ""|none) continue ;; esac
   uid=$(aws identitystore get-user-id --identity-store-id "$STORE_ID" \
     --alternate-identifier "UniqueAttribute={AttributePath=userName,AttributeValue=$u}" \
     --query UserId --output text 2>/dev/null || true)
@@ -85,12 +85,12 @@ done
 # Groups that get the permission set: the team group plus any extra existing groups.
 PRINCIPAL_IDS=("$GROUP_ID")
 if [ -z "$EXTRA_GROUPS" ] && [ -t 0 ]; then
-  EXTRA_GROUPS=$(ask "Other existing groups to assign too (comma separated; blank = none)" "")
+  EXTRA_GROUPS=$(ask "Other existing groups to assign too (comma separated; type none to skip)" "none")
 fi
 IFS=',' read -ra XG <<< "$EXTRA_GROUPS"
 for g in "${XG[@]}"; do
   g=$(echo "$g" | sed 's/^ *//;s/ *$//')
-  [ -n "$g" ] || continue
+  case "${g,,}" in ""|none) continue ;; esac
   gid=$(aws identitystore get-group-id --identity-store-id "$STORE_ID" \
     --alternate-identifier "UniqueAttribute={AttributePath=displayName,AttributeValue=$g}" \
     --query GroupId --output text 2>/dev/null || true)

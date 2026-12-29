@@ -67,7 +67,7 @@ if ($LASTEXITCODE -ne 0 -or -not $groupId -or $groupId -eq "None") {
 if (-not $Users) {
   Write-Host "Identity Center users:"
   (aws identitystore list-users --identity-store-id $storeId --query "Users[].UserName" --output text) -split "\s+" | ForEach-Object { Write-Host "  $_" }
-  $Users = (Ask "Users to add to $Group (Identity Center user names, comma separated; blank = none)" "") -split "[,\s]+" | Where-Object { $_ } }
+  $Users = (Ask "Users to add to $Group (Identity Center user names, comma separated; type none to skip)" "none") -split "[,\s]+" | Where-Object { $_ -and $_ -ne "none" } }
 foreach ($u in $Users) {
   $uid = aws identitystore get-user-id --identity-store-id $storeId `
     --alternate-identifier "UniqueAttribute={AttributePath=userName,AttributeValue=$u}" --query UserId --output text 2>$null
@@ -78,7 +78,7 @@ foreach ($u in $Users) {
 
 # Groups that get the permission set: the team group plus any extra existing groups.
 $principals = @($groupId)
-if (-not $ExtraGroups) { $ExtraGroups = (Ask "Other existing groups to assign too (comma separated; blank = none)" "") -split "\s*,\s*" | Where-Object { $_ } }
+if (-not $ExtraGroups) { $ExtraGroups = (Ask "Other existing groups to assign too (comma separated; type none to skip)" "none") -split "\s*,\s*" | Where-Object { $_ -and $_ -ne "none" } }
 foreach ($g in $ExtraGroups) {
   $gid = aws identitystore get-group-id --identity-store-id $storeId `
     --alternate-identifier "UniqueAttribute={AttributePath=displayName,AttributeValue=$g}" --query GroupId --output text 2>$null
