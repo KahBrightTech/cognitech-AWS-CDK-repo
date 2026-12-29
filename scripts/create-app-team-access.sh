@@ -66,6 +66,8 @@ if [ -z "$GROUP_ID" ] || [ "$GROUP_ID" = "None" ]; then
 fi
 
 if [ -z "$USERS" ] && [ -t 0 ]; then
+  echo "Identity Center users:"
+  aws identitystore list-users --identity-store-id "$STORE_ID" --query "Users[].UserName" --output text | tr '\t' '\n' | sed 's/^/  /'
   USERS=$(ask "Users to add to $GROUP (Identity Center user names, comma separated; blank = none)" "")
 fi
 IFS=',' read -ra USER_LIST <<< "$USERS"

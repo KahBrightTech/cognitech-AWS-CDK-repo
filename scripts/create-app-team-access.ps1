@@ -64,7 +64,10 @@ if ($LASTEXITCODE -ne 0 -or -not $groupId -or $groupId -eq "None") {
   Write-Host "Created group $Group"
 }
 
-if (-not $Users) { $Users = (Ask "Users to add to $Group (Identity Center user names, comma separated; blank = none)" "") -split "[,\s]+" | Where-Object { $_ } }
+if (-not $Users) {
+  Write-Host "Identity Center users:"
+  (aws identitystore list-users --identity-store-id $storeId --query "Users[].UserName" --output text) -split "\s+" | ForEach-Object { Write-Host "  $_" }
+  $Users = (Ask "Users to add to $Group (Identity Center user names, comma separated; blank = none)" "") -split "[,\s]+" | Where-Object { $_ } }
 foreach ($u in $Users) {
   $uid = aws identitystore get-user-id --identity-store-id $storeId `
     --alternate-identifier "UniqueAttribute={AttributePath=userName,AttributeValue=$u}" --query UserId --output text 2>$null
