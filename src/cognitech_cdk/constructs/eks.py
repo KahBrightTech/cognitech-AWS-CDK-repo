@@ -74,6 +74,7 @@ from cognitech_cdk.common.schema import (
     strings,
 )
 from cognitech_cdk.constructs.eks_addons import KarpenterProps
+from cognitech_cdk.constructs.lookups import sso_role_arn
 from cognitech_cdk.constructs.network import Network
 
 DEFAULT_VERSION = "1.36"
@@ -99,7 +100,11 @@ BUILT_IN_CLUSTER_ROLES = ("cluster-admin", "admin", "edit", "view")
 
 VERSION = re.compile(r"1\.\d{1,2}")
 ROLE_ARN = re.compile(r"arn:aws[a-z-]*:iam::\d{12}:role/[\w+=,.@/-]+")
-PRINCIPAL_ARN = re.compile(r"arn:aws[a-z-]*:iam::\d{12}:(?:role|user)/[\w+=,.@/-]+")
+SSO_PREFIX = "sso:"
+# `sso:<PermissionSet>` is resolved at deploy time to the account's AWSReservedSSO_ role.
+PRINCIPAL_ARN = re.compile(
+    r"arn:aws[a-z-]*:iam::\d{12}:(?:role|user)/[\w+=,.@/-]+|sso:[\w+=,.@-]+"
+)
 ACCESS_POLICY_ARN = re.compile(r"arn:aws[a-z-]*:eks::aws:cluster-access-policy/[A-Za-z0-9]+")
 ACCESS_POLICY_NAME = re.compile(r"AmazonEKS[A-Za-z0-9]+")
 KMS_KEY_ARN = re.compile(r"arn:aws[a-z-]*:kms:[a-z0-9-]+:\d{12}:key/[0-9a-f-]+")
@@ -1123,9 +1128,21 @@ class EksCluster(Construct):
                 roles, f"EKS cluster '{self.props.name}': node group roles",
             )
         )
+        sso_roles: dict[str, str] = {}
+
+        def principal_arn(principal: str) -> str:
+            if not principal.startswith(SSO_PREFIX):
+                return principal
+            permission_set = principal[len(SSO_PREFIX):]
+            if permission_set not in sso_roles:
+                sso_roles[permission_set] = sso_role_arn(
+                    self._access_scope(), f"SsoRole{construct_id(self.props.name)}{construct_id(permission_set)}", permission_set,
+                )
+            return sso_roles[permission_set]
+
         for entry in self.props.access_entries:
             principals = [
-                *entry.principal_arns,
+                *(principal_arn(principal) for principal in entry.principal_arns),
                 *(role.role_arn for role in _references(
                     entry.roles, roles, f"EKS cluster '{self.props.name}', access entry '{entry.name}': roles"
                 )),

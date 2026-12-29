@@ -113,8 +113,9 @@ cat <<EOF
 
 Done. In each account, the role is named AWSReservedSSO_${PSNAME}_<suffix> (the suffix is generated
 per account once it is provisioned). To give $TEAM access in a cluster:
-  1. Add the role ARN (arn:aws:iam::<account>:role/aws-reserved/sso.amazonaws.com/AWSReservedSSO_${PSNAME}_<suffix>)
-     to eks_access_principals in deployments/<account>/base.yaml.
+  1. Add the permission set name to eks_access_principals in deployments/<account>/base.yaml:
+       ${TEAM_LC}-team: sso:${PSNAME}
+     The role ARN is looked up at deploy time, so no ARN or suffix is needed.
   2. Add an access entry for it with kubernetes_groups: [${TEAM_LC}-team], and a Role/RoleBinding for that
      group in the namespaces the team owns (see nova-team and nova-admin in env.yaml).
 EOF

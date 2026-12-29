@@ -288,14 +288,19 @@ def test_dev_system_administrator_is_namespace_scoped(write_env):
     )
     stack = _stack(write_env, yaml.safe_dump(raw), principal_aliases=base["eks_access_principals"])
     access = Template.from_stack(stack.nested_stacks["main"]["Access"])
-    system_role = (
-        "arn:aws:iam::533267408704:role/aws-reserved/sso.amazonaws.com/"
-        "AWSReservedSSO_SystemAdministrator_434e88f55ae46456"
-    )
+    lookups = {
+        resource["Properties"]["PermissionSet"]: logical
+        for logical, resource in access.find_resources("Custom::DeployTimeLookup").items()
+        if resource["Properties"]["Kind"] == "SsoRole"
+    }
+
+    def principal(permission_set):
+        return {"Fn::GetAtt": [lookups[permission_set], "Value"]}
+
     entries = [
         resource["Properties"]
         for resource in access.find_resources("AWS::EKS::AccessEntry").values()
-        if resource["Properties"]["PrincipalArn"] == system_role
+        if resource["Properties"]["PrincipalArn"] == principal("SystemAdministrator")
     ]
     assert len(entries) == 1
     assert entries[0]["AccessPolicies"] == [{
@@ -304,16 +309,12 @@ def test_dev_system_administrator_is_namespace_scoped(write_env):
     }]
     assert "KubernetesGroups" not in entries[0]
     access.has_resource_properties("AWS::EKS::AccessEntry", {
-        "PrincipalArn": (
-            "arn:aws:iam::533267408704:role/aws-reserved/sso.amazonaws.com/"
-            "AWSReservedSSO_AdministratorAccess_bc8f841762d141f5"
-        ),
+        "PrincipalArn": principal("AdministratorAccess"),
         "AccessPolicies": [{
             "PolicyArn": "arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy",
             "AccessScope": {"Type": "cluster"},
         }],
     })
-
 
 @pytest.mark.parametrize("change,expected", [
     (("instance_types: [t3.medium]", "instance_types: [t4g.medium]"), "AL2023_ARM_64_STANDARD"),

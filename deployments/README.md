@@ -47,5 +47,5 @@ name, permission set, group, accounts and session length (defaults shown); flags
 skip the prompts. `-u` adds Identity Center users (by user name) to the team group, and `-G` also assigns other existing groups to the permission set. Run it with management-account credentials. It is safe to rerun.
 
 It only creates the role and assignments. To give the team namespace access in a cluster, add the
-role ARN to `eks_access_principals` in `base.yaml`, an access entry with
+permission set to `eks_access_principals` in `base.yaml` as `<team>-team: sso:<PermissionSet>` (the role ARN is looked up at deploy time, so no ARN or suffix is needed), an access entry with
 `kubernetes_groups: [<team>-team]`, and a Role/RoleBinding for that group in `env.yaml`.
