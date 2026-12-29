@@ -59,6 +59,7 @@ INTERRUPTION_EVENTS = (
 
 def _awx_saml_settings(
     settings: Any, host: str, idp: Mapping[str, Any] | None, name: str, email: str,
+    admins: Sequence[str] = (),
 ) -> list[Any]:
     """Build the SAML settings that depend on the environment.
 
@@ -82,6 +83,15 @@ def _awx_saml_settings(
             "attr_first_name": "User.FirstName", "attr_last_name": "User.LastName",
             "attr_username": "User.Email",
         }}
+        # Every SSO user joins the Default organization; listed emails become system administrators.
+        derived["SOCIAL_AUTH_SAML_ORGANIZATION_MAP"] = {
+            "Default": {"users": True, **({"admins": list(admins)} if admins else {})},
+        }
+        if admins:
+            derived["SOCIAL_AUTH_SAML_USER_FLAGS_BY_ATTR"] = {
+                "is_superuser_attr": "User.Email", "is_superuser_value": list(admins),
+                "remove_superusers": True,
+            }
     items.extend({"setting": key, "value": value} for key, value in derived.items() if key not in present)
     return items
 
@@ -473,7 +483,7 @@ class EksAddons:
                     spec["extra_settings"] = _awx_saml_settings(
                         spec.get("extra_settings", []), awx.host, awx.saml_idp,
                         self._stack.config.common.account_name,
-                        self._stack.config.common.tags["Owner"],
+                        self._stack.config.common.tags["Owner"], awx.saml_admins,
                     )
                 if awx.saml_sp_secret:
                     # Secret holds SOCIAL_AUTH_SAML_SP_PUBLIC_CERT/PRIVATE_KEY; it is created outside the repo.

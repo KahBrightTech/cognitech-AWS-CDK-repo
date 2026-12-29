@@ -829,6 +829,7 @@ class HostedChartProps(ChartProps):
     create_instance: bool = False
     saml_idp: Mapping[str, Any] | None = None
     saml_sp_secret: str | None = None
+    saml_admins: tuple[str, ...] = ()
 
     @classmethod
     def from_dict(
@@ -839,7 +840,7 @@ class HostedChartProps(ChartProps):
             return None
         label = f"EKS add-ons '{cluster}', {key}"
         keys = {*cls.KEYS, "host", "ingress"} | (
-            {"create_instance", "saml_idp_file", "saml_sp_secret"} if instance else set()
+            {"create_instance", "saml_idp_file", "saml_sp_secret", "saml_admins"} if instance else set()
         )
         data = schema.mapping(raw, label, keys)
         host = _host(data["host"], f"{label}: host") if data.get("host") is not None else None
@@ -860,6 +861,10 @@ class HostedChartProps(ChartProps):
             ingress=LoadBalancerProps.from_dict(data.get("ingress"), f"{label}: ingress", defaults),
             create_instance=create,
             saml_idp=saml_idp,
+            saml_admins=tuple(
+                schema.required_string(item, f"{label}: saml_admins")
+                for item in schema.strings(data.get("saml_admins"), f"{label}: saml_admins")
+            ) if instance else (),
             saml_sp_secret=(
                 schema.name(data["saml_sp_secret"], f"{label}: saml_sp_secret")
                 if data.get("saml_sp_secret") is not None else None

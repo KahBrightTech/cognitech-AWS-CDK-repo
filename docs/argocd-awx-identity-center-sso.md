@@ -158,8 +158,12 @@ Center, from the IdC portal tile (`https://<identity-store-id>.awsapps.com/start
   No CSV change is needed for read-only access: users not listed in
   `policies/argocd-rbac-policy.csv` get `rbac_default_policy` (`role:readonly`).
   Add a `g, <email>, role:admin|role:deployer` line only for more access.
-- **AWX:** assign the user or group to `AWX-mdpp-2`. The first sign-in creates a
-  normal AWX user (see section 4 for admin).
+- **AWX:** assign the user or group to `AWX-mdpp-2`. The first sign-in creates the AWX user
+  as a normal member of the `Default` organization (no other permissions). To make someone a
+  system administrator, add their email to `awx_operator.saml_admins` in `env.yaml` and deploy;
+  the flag is applied at every sign-in (and removed when they are taken off the list). Roles
+  for everyone else (teams, job templates, inventories) are granted inside AWX. Permission
+  changes can take a minute to show; sign out and back in.
 
 ## 7. App-team cluster access (nova, healthpath)
 
