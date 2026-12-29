@@ -160,7 +160,8 @@ Center, from the IdC portal tile (`https://<identity-store-id>.awsapps.com/start
   Add a `g, <email>, role:admin|role:deployer` line only for more access.
 - **AWX:** assign the user or group to `AWX-mdpp-2`. The first sign-in creates the AWX user
   as a normal member of the `Default` organization (no other permissions). To make someone a
-  system administrator, add their email to `awx_operator.saml_admins` in `env.yaml` and deploy;
+  system administrator, add their email to `policies/awx-admins.yaml` (referenced by
+  `awx_operator.saml_admins_file` in `env.yaml`) and deploy;
   the flag is applied at every sign-in (and removed when they are taken off the list). Roles
   for everyone else (teams, job templates, inventories) are granted inside AWX. Permission
   changes can take a minute to show; sign out and back in.

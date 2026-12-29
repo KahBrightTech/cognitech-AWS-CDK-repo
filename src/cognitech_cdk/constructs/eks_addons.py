@@ -831,6 +831,19 @@ class HostedChartProps(ChartProps):
     saml_sp_secret: str | None = None
     saml_admins: tuple[str, ...] = ()
 
+    @staticmethod
+    def _saml_admins(raw: Any, label: str, base_dir: Path | None) -> tuple[str, ...]:
+        if raw is None:
+            return ()
+        document = load_document(schema.required_string(raw, f"{label}: saml_admins_file"),
+                                 f"{label}: saml_admins_file", base_dir=base_dir)
+        if document is None:
+            return ()
+        return tuple(
+            schema.required_string(item, f"{label}: saml_admins_file")
+            for item in schema.strings(document, f"{label}: saml_admins_file")
+        )
+
     @classmethod
     def from_dict(
         cls, raw: Any, cluster: str, key: str, defaults: Mapping[str, Any], *,
@@ -840,7 +853,7 @@ class HostedChartProps(ChartProps):
             return None
         label = f"EKS add-ons '{cluster}', {key}"
         keys = {*cls.KEYS, "host", "ingress"} | (
-            {"create_instance", "saml_idp_file", "saml_sp_secret", "saml_admins"} if instance else set()
+            {"create_instance", "saml_idp_file", "saml_sp_secret", "saml_admins_file"} if instance else set()
         )
         data = schema.mapping(raw, label, keys)
         host = _host(data["host"], f"{label}: host") if data.get("host") is not None else None
@@ -861,10 +874,7 @@ class HostedChartProps(ChartProps):
             ingress=LoadBalancerProps.from_dict(data.get("ingress"), f"{label}: ingress", defaults),
             create_instance=create,
             saml_idp=saml_idp,
-            saml_admins=tuple(
-                schema.required_string(item, f"{label}: saml_admins")
-                for item in schema.strings(data.get("saml_admins"), f"{label}: saml_admins")
-            ) if instance else (),
+            saml_admins=cls._saml_admins(data.get("saml_admins_file"), label, base_dir) if instance else (),
             saml_sp_secret=(
                 schema.name(data["saml_sp_secret"], f"{label}: saml_sp_secret")
                 if data.get("saml_sp_secret") is not None else None

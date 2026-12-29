@@ -1,0 +1,4 @@
+# Emails (Identity Center User.Email) that become AWX system administrators at sign-in.
+# Everyone else assigned to the AWX Identity Center app is a normal member of Default.
+- kbrigthain@gmail.com
+- njibrigthain@yahoo.com
