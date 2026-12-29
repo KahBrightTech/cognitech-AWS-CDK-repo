@@ -15,7 +15,7 @@ import yaml
 
 from cognitech_cdk.common import schema
 from cognitech_cdk.common.config import Common, merge_config
-from cognitech_cdk.common.documents import placeholders, render
+from cognitech_cdk.common.documents import load_document, placeholders, render
 from cognitech_cdk.constructs.backup import BackupProps
 from cognitech_cdk.constructs.certificates import CertificatesProps
 from cognitech_cdk.constructs.cognito import CognitoProps
@@ -177,7 +177,33 @@ def load_environment_config(env_name: str, root: Path = DEPLOYMENTS_DIR) -> Mapp
         **values,
     }, str(path))
     raw = _render_resource_fields(raw, values, str(path))
-    return raw
+    return _render_service_account_policies(raw, values, root.parent, str(path))
+
+
+def _render_service_account_policies(
+    raw: Mapping[str, Any], values: Mapping[str, str], base_dir: Path, label: str,
+) -> Mapping[str, Any]:
+    """Load service account policy files and fill in the built-in placeholders."""
+    eks = raw.get("eks")
+    if not isinstance(eks, list):
+        return raw
+    clusters = []
+    for cluster in eks:
+        accounts = cluster.get("service_accounts") if isinstance(cluster, Mapping) else None
+        if not isinstance(accounts, list):
+            clusters.append(cluster)
+            continue
+        rendered = []
+        for account in accounts:
+            if isinstance(account, Mapping) and isinstance(account.get("policy"), str):
+                where = f"{label}: service account '{account.get('name')}' policy"
+                account = {
+                    **account,
+                    "policy": render(load_document(account["policy"], where, base_dir=base_dir), values, where),
+                }
+            rendered.append(account)
+        clusters.append({**cluster, "service_accounts": rendered})
+    return {**raw, "eks": clusters}
 
 
 def load_environment(env_name: str, root: Path = DEPLOYMENTS_DIR) -> Environment:
