@@ -19,6 +19,9 @@ SAML applications, what lives where in this repo, and how to repeat the setup.
 | `policies/awx-values.yaml` | Environment-neutral AWX operator values |
 | `policies/awx-identity-center-idp.yaml` | Identity Center IdP entry for AWX SAML |
 | `policies/karpenter/md-preproduction-dev-nodepool.yaml` | NodePool that AWX must target |
+| `policies/nova-secrets.yaml`, `policies/healthpath-secrets.yaml` | Secrets Manager read policies for team service accounts (`nova-secrets` uses `[[placeholders]]`) |
+| `scripts/set-awx-saml-secret.sh`/`.ps1` | Creates the AWX SAML key pair in Secrets Manager |
+| `scripts/create-app-team-access.sh`/`.ps1` | Creates an app team's IdC permission set, group and assignments |
 
 `[[placeholders]]` are not rendered inside files loaded through `values` or
 `idp_file`, so those files use literal hostnames and the literal nodepool name.
@@ -75,7 +78,9 @@ projects get). Add users with `g, user@example.com, role:deployer`.
 
 ## 2. Create the AWX application
 
-Create a second custom SAML 2.0 application named `AWX-mdpp`.
+Create a second custom SAML 2.0 application named `AWX-mdpp-2` (the current
+dev app; an earlier `AWX-mdpp` app returned "Resource not found" and was
+replaced, which is why the name has a suffix).
 
 1. Application ACS URL: `https://awx.dev.titancoretech.net/sso/complete/saml/`
 2. Application SAML audience: `https://awx.dev.titancoretech.net`
@@ -125,7 +130,7 @@ Notes:
   (required). The SP key pair signs AWX's own requests (optional on the
   Identity Center side).
 - Identity Center does not need `awx-sp.crt` to issue responses. Upload it to
-  the `AWX-mdpp` application only if login fails with a signature error.
+  the `AWX-mdpp-2` application only if login fails with a signature error.
 
 ## 4. AWX admin access
 
@@ -141,13 +146,67 @@ python -m pytest tests/unit/test_eks_addons_stack.py -q
 ```
 
 These tests render the ArgoCD and AWX Helm values and check the SAML wiring and
-the nodepool selector. After deploy, sign in to both hostnames through Identity
-Center.
+the nodepool selector. They do not prove sign-in works; they only check that
+the files load and render. After deploy, sign in to both through Identity
+Center, from the IdC portal tile (`https://<identity-store-id>.awsapps.com/start`).
 
-## 6. Clean-up checklist
+## 6. Adding users
 
-- Delete the duplicate or unused Identity Center apps ("ArgocCD", "ArgoCD Dev",
-  empty "Custom SAML 2.0 application") so only `ArgoCD-mdpp` and `AWX-mdpp` remain.
+- **ArgoCD:** assign the user to the `ArgoCD-mdpp` application (console, or
+  `aws sso-admin create-application-assignment` with the application ARN,
+  principal id and `--principal-type USER`; run it in the management account).
+  No CSV change is needed for read-only access: users not listed in
+  `policies/argocd-rbac-policy.csv` get `rbac_default_policy` (`role:readonly`).
+  Add a `g, <email>, role:admin|role:deployer` line only for more access.
+- **AWX:** assign the user or group to `AWX-mdpp-2`. The first sign-in creates a
+  normal AWX user (see section 4 for admin).
+
+## 7. App-team cluster access (nova, healthpath)
+
+Teams get namespace-scoped access through Identity Center permission sets:
+
+1. Run `scripts/create-app-team-access.sh` (or `.ps1`) once per team; it creates
+   the permission set, the IdC group and the account assignments. Details are
+   in `deployments/README.md`.
+2. In `deployments/md-preprod/base.yaml`, add `<team>-team: sso:<PermissionSet>`
+   under `eks_access_principals`. The role ARN is looked up at deploy time, so no
+   ARN or suffix is stored. The lookup needs exactly one role named
+   `AWSReservedSSO_<PermissionSet>_<16 hex>` in the cluster's account, so the
+   permission set must be assigned to that account first.
+3. In `env.yaml`, add an access entry with `kubernetes_groups: [<team>-team]` and
+   a Role/RoleBinding for that group in the team's namespace.
+4. The shared ClusterRole `eks-console-namespaces` (bound to every team group by
+   `team-console-namespaces`) gives teams **read-only** access to cluster-wide
+   objects so the EKS console Overview and Compute tabs load (namespaces, nodes,
+   pods, services, events, PVs/PVCs, workloads, jobs, ingresses, storage classes
+   and metrics). Secrets and ConfigMaps are not included. Teams can change
+   things only in their own namespace.
+5. Secrets Manager access for a team's pods uses a service account in
+   `env.yaml` with `identity: pod_identity` and `policy: policies/<team>-secrets.yaml`.
+   Policy files under `policies/` that are loaded through a service account's
+   `policy` are rendered, so they can use `[[account_id]]`, `[[region]]`,
+   `[[account_name]]`, `[[region_prefix]]` and `[[environment]]` instead of
+   hard-coded values (see `policies/nova-secrets.yaml`).
+
+## 8. Troubleshooting AWX sign-in
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| "Resource not found" | The IdC app is broken or the ACS URL is wrong | Create a new app, update `policies/awx-identity-center-idp.yaml` and redeploy |
+| "No access" after starting at the AWX URL | IdC refuses SP-initiated requests with 403 | Sign in from the IdC portal tile instead |
+| AWX log `social ''`, then back to the login page | Relay state missing, attribute mappings missing, or the tile of an old app whose certificate AWX no longer trusts | Set relay state `idc`, add the four attribute mappings, use the current app's tile |
+| Tile still shows an old app | Custom SAML apps can't be deleted or disabled by API | Remove old apps in the console |
+
+To see where a sign-in stops, compare CloudTrail `Federate` events (the
+successful one carries `app-id ins-<application id>`; CloudTrail lags 5-15
+minutes) with `kubectl logs -n awx deploy/awx-web -c awx-web`, where a
+`POST /sso/complete/saml/` means IdC sent the assertion.
+
+## 9. Clean-up checklist
+
+- Remove the duplicate or unused Identity Center apps (the old `AWX-mdpp`,
+  "ArgocCD", "ArgoCD Dev", empty "Custom SAML 2.0 application") in the console so
+  only `ArgoCD-mdpp` and `AWX-mdpp-2` remain.
 - Add more users to `policies/argocd-rbac-policy.csv` as needed.
 - Certificates expire in 2031; update the files above before then.
 

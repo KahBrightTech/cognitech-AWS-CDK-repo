@@ -49,6 +49,19 @@ email, not per group.
    see `deployments/README.md` and the scripts `scripts/set-awx-saml-secret.sh` / `.ps1`.
    AWX stays in `ContainerCreating` until the secret has a value.
 
+## Users and teams
+
+- **ArgoCD users:** assign them to the ArgoCD app in IdC. They get read-only
+  access by default; add a line to `policies/argocd-rbac-policy.csv` only for
+  `role:admin` or `role:deployer`.
+- **AWX users:** assign them to the AWX app in IdC; the first sign-in creates the user.
+- **App teams (namespace access):** run `scripts/create-app-team-access.sh`/`.ps1`,
+  then add `<team>-team: sso:<PermissionSet>` to `eks_access_principals` in
+  `base.yaml`, an access entry and a Role/RoleBinding in `env.yaml`. See
+  `docs/argocd-awx-identity-center-sso.md` sections 6 and 7.
+- **Team secrets:** a service account with `identity: pod_identity` and
+  `policy: policies/<team>-secrets.yaml`; the policy file may use `[[placeholders]]`.
+
 ## Deploy order
 
 1. Complete the console steps and file edits above and commit them.
@@ -58,8 +71,10 @@ email, not per group.
    `scripts/set-awx-saml-secret.ps1` (PowerShell 7+). Arguments and an
    example are in `deployments/README.md`.
 4. Deploy the `eks` stack (installs External Secrets, ArgoCD and AWX).
-5. Sign in to both hostnames through Identity Center. The first AWX SAML login
+5. Sign in to both through the IdC portal tiles. The first AWX SAML login
    creates a normal user; promote an admin with `awx-manage promote_admin <user>`.
+   If AWX sign-in fails, see the troubleshooting table in
+   `docs/argocd-awx-identity-center-sso.md`.
 
 ## Checks before you deploy
 

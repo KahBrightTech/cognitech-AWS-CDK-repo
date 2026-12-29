@@ -1895,6 +1895,14 @@ stack remains available for load balancers outside the cluster.
   another account. Rotate the public signing certificate before its November
   2031 expiry (or when Identity Center rotates it). Keep the initial admin
   credentials available until SSO has been verified.
+- Dev AWX SSO uses a second Identity Center SAML application (`AWX-mdpp-2`) with
+  ACS URL `https://awx.dev.titancoretech.net/sso/complete/saml/`, audience
+  `https://awx.dev.titancoretech.net`, relay state `idc`, and attribute mappings
+  `User.Email`, `User.FirstName`, `User.LastName` and Subject. Users sign in from
+  the Identity Center portal tile; starting at the AWX URL is refused by Identity
+  Center. The IdP values live in `policies/awx-identity-center-idp.yaml`. See
+  `docs/argocd-awx-identity-center-sso.md` for setup, adding users, app-team
+  access and troubleshooting.
 - Kubecost is public without login at `kubecost.dev.titancoretech.net` by explicit
   choice. Remove `kubecost.host` to keep it private and use
   `kubectl -n kubecost port-forward svc/kubecost-cost-analyzer 9090` instead.
