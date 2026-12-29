@@ -19,3 +19,4 @@ eks_access_principals:
   readonly: sso:ReadOnlyAccess
   audit: sso:NetworkAdministrator
   nova-team: sso:App-team-Cluster-ns-access
+  healthpath-team: sso:healthpath-Cluster-ns-access
